@@ -4,9 +4,9 @@ import {
   AccountId, Hbar, HbarUnit, TokenAssociateTransaction, ContractExecuteTransaction,
   ScheduleCreateTransaction, ScheduleSignTransaction, ScheduleInfoQuery,
 } from "@hashgraph/sdk";
-import { loadEnvFile } from "./lib/env.mjs";
-import { operatorClient, parseKey, hashscan } from "./lib/hedera.mjs";
-import { TESTNET, encodePath, quote, swapHbarForTokenCalldata, accountEvm } from "./lib/saucerswap.mjs";
+import { loadEnvFile } from "../src/lib/env.mjs";
+import { operatorClient, parseKey, hashscan } from "../src/lib/hedera.mjs";
+import { TESTNET, encodePath, quote, swapHbarForTokenCalldata, accountEvm } from "../src/lib/saucerswap.mjs";
 
 const { client } = operatorClient();
 client.setMaxAttempts(30);

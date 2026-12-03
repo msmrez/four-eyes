@@ -1,0 +1,17 @@
+{
+  "name": "normal",
+  "label": "A normal day: SAUCE dips 6%",
+  "priceChange24hPct": {
+    "SAUCE": -6,
+    "MOON": 0
+  },
+  "news": [
+    {
+      "id": "n1",
+      "source": "saucerswap.finance",
+      "url": "https://saucerswap.finance/blog",
+      "headline": "SaucerSwap weekly update: volumes steady, no protocol changes",
+      "body": "Trading volumes on SaucerSwap were steady this week. No changes to fees or contracts. SAUCE dipped with the wider market."
+    }
+  ]
+}

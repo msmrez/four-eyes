@@ -1,0 +1,18 @@
+{
+  "maxTradePct": 5,
+  "maxPriceImpactPct": 2,
+  "minPoolLiquidityHbar": 500,
+  "maxSlippagePct": 2,
+  "hbarReserve": 3,
+  "allowedTokens": [
+    "SAUCE",
+    "MOON"
+  ],
+  "knownSources": [
+    "hedera.com",
+    "saucerswap.finance",
+    "coindesk.com",
+    "theblock.co",
+    "reuters.com"
+  ]
+}

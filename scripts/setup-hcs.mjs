@@ -1,9 +1,9 @@
 // Creates the audit topic (once) and writes a test message from each actor.
 import { TopicCreateTransaction, KeyList } from "@hashgraph/sdk";
-import { loadEnvFile } from "./lib/env.mjs";
-import { operatorClient, parseKey, hashscan } from "./lib/hedera.mjs";
-import { readConfig, updateConfig } from "./lib/config.mjs";
-import { logEvent, readLog } from "./lib/audit.mjs";
+import { loadEnvFile } from "../src/lib/env.mjs";
+import { operatorClient, parseKey, hashscan } from "../src/lib/hedera.mjs";
+import { readConfig, updateConfig } from "../src/lib/config.mjs";
+import { logEvent, readLog } from "../src/lib/audit.mjs";
 
 const { client } = operatorClient();
 client.setMaxAttempts(30);

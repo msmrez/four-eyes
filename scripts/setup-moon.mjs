@@ -5,10 +5,10 @@ import {
   AccountAllowanceApproveTransaction, ContractExecuteTransaction, ContractId, Hbar, HbarUnit,
 } from "@hashgraph/sdk";
 import { ethers } from "ethers";
-import { loadEnvFile } from "./lib/env.mjs";
-import { operatorClient, parseKey, hashscan } from "./lib/hedera.mjs";
-import { readConfig, updateConfig } from "./lib/config.mjs";
-import { TESTNET, evm, encodePath, simulateHbarSwap, accountEvm } from "./lib/saucerswap.mjs";
+import { loadEnvFile } from "../src/lib/env.mjs";
+import { operatorClient, parseKey, hashscan } from "../src/lib/hedera.mjs";
+import { readConfig, updateConfig } from "../src/lib/config.mjs";
+import { TESTNET, evm, encodePath, simulateHbarSwap, accountEvm } from "../src/lib/saucerswap.mjs";
 
 const NPM = ContractId.fromString("0.0.1308184"); // SaucerSwapV2NonfungiblePositionManager
 const FACTORY = ContractId.fromString("0.0.1197038");

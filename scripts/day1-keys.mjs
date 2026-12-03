@@ -5,8 +5,8 @@ import {
   PrivateKey, KeyList, AccountCreateTransaction, AccountId, Hbar, TransferTransaction,
   ScheduleCreateTransaction, ScheduleSignTransaction, ScheduleInfoQuery, Status,
 } from "@hashgraph/sdk";
-import { loadEnvFile, saveEnvFile } from "./lib/env.mjs";
-import { operatorClient, parseKey, hashscan } from "./lib/hedera.mjs";
+import { loadEnvFile, saveEnvFile } from "../src/lib/env.mjs";
+import { operatorClient, parseKey, hashscan } from "../src/lib/hedera.mjs";
 
 const { client, operatorId } = operatorClient();
 client.setMaxAttempts(30);
