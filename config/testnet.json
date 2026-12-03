@@ -1,4 +1,10 @@
 {
   "treasury": "0.0.11716263",
-  "auditTopic": "0.0.11716360"
+  "auditTopic": "0.0.11716360",
+  "moonToken": "0.0.11716384",
+  "moonPool": {
+    "evm": "0x4d6E7ada31a55D42006aAe4F8891D273c06c9209",
+    "id": "0.0.11716398",
+    "fee": 3000
+  }
 }

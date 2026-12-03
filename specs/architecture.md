@@ -57,3 +57,13 @@ Treasury 0.0.11716263, 2-of-3 key. `node scripts/day1-keys.mjs`:
   The treasury paid the HBAR and the fees (2.13 HBAR total; gas limit 1,000,000 is too high, tune it down).
 - SaucerSwap testnet liquidity: HBAR/SAUCE V2 pool holds ~29.5k HBAR / 1.1M SAUCE, enough for real swaps.
   For the price-impact scene we still create our own thin MOON pool.
+
+## Setup results (2026-12-03, testnet) — IDs in config/testnet.json
+- Audit topic 0.0.11716360: submit key 1 of [T, R, O], admin key O. Each actor signs its own messages;
+  a message signed only by the operator is refused (INVALID_SIGNATURE). `node scripts/setup-hcs.mjs`.
+- MOON (0.0.11716384): our demo HTS token, 6 decimals, memo says it is a test token.
+- MOON/HBAR SaucerSwap V2 pool 0.0.11716398, fee 0.3%, full range: 60 HBAR + 600,000 MOON
+  (10,000 MOON per HBAR). Pool creation fee is $10 (~192 testnet HBAR). `node scripts/setup-moon.mjs`.
+- Quotes: SaucerSwap QuoterV2 can't quote MOON (the quoter isn't associated with the token), so we simulate the
+  real router swap from the treasury with eth_call (`simulateHbarSwap`). 1 HBAR -> 1.9% impact, 16 HBAR -> 21.2%.
+- Treasury topped up to ~40 HBAR, so the attack scene's 40% trade (16 HBAR) shows the 21% impact.

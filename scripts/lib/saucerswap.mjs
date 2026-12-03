@@ -39,6 +39,16 @@ export async function quote(path, amountIn) {
   return amountOut;
 }
 
+// Quote by simulating the real router swap from `from` (eth_call). QuoterV2 can't quote tokens it isn't
+// associated with (it receives the output itself), so new HTS tokens like MOON need this.
+// Works for HBAR input only (value is in weibars: 1 tinybar = 1e10 weibar).
+export async function simulateHbarSwap(path, amountIn, from) {
+  const provider = new ethers.JsonRpcProvider(TESTNET.rpc, undefined, { batchMaxCount: 1 });
+  const data = routerIface.encodeFunctionData("exactInput", [[path, from, Math.floor(Date.now() / 1000) + 600, amountIn, 0]]);
+  const r = await provider.call({ from, to: evm(TESTNET.router), data, value: amountIn * 10n ** 10n });
+  return routerIface.decodeFunctionResult("exactInput", r)[0];
+}
+
 // HBAR in: the router wraps the attached HBAR; refundETH returns any leftover.
 export function swapHbarForTokenCalldata({ path, recipient, amountIn, amountOutMinimum, deadlineSec = 600 }) {
   const deadline = Math.floor(Date.now() / 1000) + deadlineSec;
