@@ -6,7 +6,11 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 
 // The demo button goes to the local app when running locally; elsewhere to the repo's run instructions.
 const local = ["127.0.0.1", "localhost"].includes(location.hostname);
-document.querySelectorAll(".demo-link").forEach((a) => { if (!local) { a.href = "https://github.com/msmrez/four-eyes#run-it"; a.target = "_blank"; } });
+// Public site: the interactive app needs the agents' keys, so it isn't public. Point to the proof and the live log.
+if (!local) {
+  document.querySelectorAll(".demo-link").forEach((a) => { a.href = "#proof"; });
+  document.querySelectorAll(".nav .demo-link").forEach((a) => { a.textContent = "See the proof"; });
+}
 
 // Reveal on scroll
 const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }), { threshold: 0.12 });
