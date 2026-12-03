@@ -52,3 +52,8 @@ Treasury 0.0.11716263, 2-of-3 key. `node scripts/day1-keys.mjs`:
   (schedules 0.0.11716283, 0.0.11716284, 0.0.11716285).
 - T only, scheduled: stays pending (0.0.11716287).
 - T only, direct transfer: refused by the network with INVALID_SIGNATURE.
+- Real swap, `node scripts/day1-swap.mjs`: 0.5 HBAR -> 25.97 SAUCE on SaucerSwap V2 (pool 0.0.2661057), proposed as
+  schedule 0.0.11716307 with the treasury as payer, signed by the trader, completed by the risk agent's signature.
+  The treasury paid the HBAR and the fees (2.13 HBAR total; gas limit 1,000,000 is too high, tune it down).
+- SaucerSwap testnet liquidity: HBAR/SAUCE V2 pool holds ~29.5k HBAR / 1.1M SAUCE, enough for real swaps.
+  For the price-impact scene we still create our own thin MOON pool.
