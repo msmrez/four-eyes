@@ -52,6 +52,7 @@ function renderChips() {
     `<span class="chip">Key <b>2 of 3</b></span>`,
     `<a class="chip" href="${hs("topic", c.auditTopic)}" target="_blank" rel="noopener">Log <b>${c.auditTopic}</b></a>`,
     `<span class="chip">Hedera <b>testnet</b></span>`,
+    ...(c.ens?.name ? [`<a class="chip" href="https://sepolia.etherscan.io/address/${esc(c.ens.parentResolver ?? "")}" target="_blank" rel="noopener">ENS <b>${esc(c.ens.name)}</b></a>`] : []),
   ].join("");
 }
 
@@ -82,7 +83,9 @@ function renderKeys() {
     owner: byOwner ? "signed" : "",
   };
   const label = { signed: "signed", refused: "refused", "": "—" };
-  const row = (k, name, model) => `<div class="keyrow"><span class="dot ${state[k]}"></span><span>${name}<br><small>${model}</small></span><small>${label[state[k]]}</small></div>`;
+  const ens = S?.cfg?.ens ?? {};
+  const ensLink = (k) => ens[k]?.registered ? `<br><a class="ens" href="https://sepolia.etherscan.io/address/${esc(ens[k].resolver)}" target="_blank" rel="noopener">${esc(ens[k].name)}</a>` : "";
+  const row = (k, name, model) => `<div class="keyrow"><span class="dot ${state[k]}"></span><span>${name}<br><small>${model}</small>${ensLink(k)}</span><small>${label[state[k]]}</small></div>`;
   $("keys").innerHTML = `<h2>Keys on the account</h2>` +
     row("trader", "Key 1 · Trader agent", "Claude Sonnet 5.5") +
     row("risk", "Key 2 · Risk agent", "Claude Opus 5.5 + fixed rules") +

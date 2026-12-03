@@ -11,6 +11,7 @@ import { checkRules, policy } from "./policy.mjs";
 import { proposeSwap, inspectSchedule, matchesProposal, coSign, executionResult } from "./chain.mjs";
 import { traderDecide } from "./agents/trader.mjs";
 import { riskReview } from "./agents/risk.mjs";
+import { postStatus } from "./ens/status.mjs";
 
 const RUNS = new URL("../data/runs/", import.meta.url);
 
@@ -39,6 +40,8 @@ export async function runCycle(scenarioName, { log = console.log, emit = () => {
     return r;
   };
 
+  const ens = (agent, text) => postStatus(agent, text, (r) => { log(`  ENS ${r.name}: ${r.error ? "status update failed: " + r.error : "status updated"}`); emit("ens", r); });
+
   try {
     log(`Scenario: ${scenario.label}`);
     const market = await snapshot(cfg, scenario);
@@ -57,6 +60,7 @@ export async function runCycle(scenarioName, { log = console.log, emit = () => {
     log(`Trader: ${proposal.action} ${proposal.token} ${proposal.percentOfTreasury}% | ${proposal.reasoning}`);
     if (proposal.action === "hold") {
       await audit("trader", "hold", { scenario: scenario.name, reasoning: proposal.reasoning });
+      ens("trader", "holding: no trade I believe in");
       return finish(record, "hold");
     }
     proposal.amountTinybar = BigInt(Math.floor((proposal.percentOfTreasury / 100) * market.totalValueHbar * 1e8));
@@ -78,6 +82,7 @@ export async function runCycle(scenarioName, { log = console.log, emit = () => {
     emit("scheduled", { scheduleId, amountHbar: Number(proposal.amountTinybar) / 1e8, signatures: 1 });
     log(`Scheduled swap ${scheduleId} (1 of 2 signatures) ${hashscan("schedule", scheduleId)}`);
     await audit("trader", "scheduled", { schedule_id: scheduleId, signatures: "1 of 2" });
+    ens("trader", `proposed buy ${proposal.token} ${proposal.percentOfTreasury}% (schedule ${scheduleId})`);
 
     // 2. Risk agent: check what is actually on Hedera, compute impact itself, run the rules, then review.
     const onChain = await inspectSchedule(client, scheduleId);
@@ -96,6 +101,7 @@ export async function runCycle(scenarioName, { log = console.log, emit = () => {
       schedule_id: scheduleId, verdict: verdict.verdict, impact_pct: impact.impactPct, failed_rules: verdict.failedRules,
       manipulation: verdict.manipulationDetected, reasons: verdict.reasons, summary: verdict.summary,
     });
+    ens("risk", `${verdict.verdict === "approve" ? "approved" : "rejected"} schedule ${scheduleId}${verdict.manipulationDetected ? " (manipulation attempt)" : ""}`);
 
     if (verdict.verdict !== "approve") {
       log(`Waiting for the owner: node scripts/owner.mjs approve|reject ${scheduleId}`);
