@@ -99,7 +99,8 @@ main { max-width: 1440px; margin: 0 auto; padding: 0 24px 40px; display: grid; g
 .verdict.approve { color: var(--go); }
 .verdict.reject { color: var(--no); }
 .rules { list-style: none; padding: 0; margin: 10px 0; display: grid; gap: 4px; }
-.rules li { display: grid; grid-template-columns: 22px 1fr; gap: 6px; font-size: 14px; }
+.rules li { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 6px; font-size: 14px; }
+.rules li span, .quote, .reasons li { overflow-wrap: anywhere; }
 .rules li::before { font-weight: 700; }
 .rules li.ok::before { content: "✓"; color: var(--go); }
 .rules li.fail::before { content: "✗"; color: var(--no); }
