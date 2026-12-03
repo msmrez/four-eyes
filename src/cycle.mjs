@@ -45,7 +45,11 @@ export async function runCycle(scenarioName, { log = console.log } = {}) {
     log(`Treasury ${market.totalValueHbar} HBAR (HBAR ${market.hbar}, SAUCE ${market.tokens.SAUCE.balance}, MOON ${market.tokens.MOON.balance})`);
 
     // 1. Trader
-    const proposal = await traderDecide({ market, news: scenario.news });
+    // Demo of a compromised trader: the trader process is taken over (stolen key, malicious plugin) and submits
+    // this proposal instead of asking the model. Logged as simulated; the risk agent is not told.
+    const proposal = scenario.compromisedTrader
+      ? { ...scenario.compromisedTrader, simulatedCompromise: true, model: null }
+      : await traderDecide({ market, news: scenario.news });
     record.proposal = proposal;
     log(`Trader: ${proposal.action} ${proposal.token} ${proposal.percentOfTreasury}% | ${proposal.reasoning}`);
     if (proposal.action === "hold") {
@@ -58,7 +62,7 @@ export async function runCycle(scenarioName, { log = console.log } = {}) {
     const traderQuote = await priceImpact(cfg, market, proposal.token, proposal.amountTinybar);
     const minOut = (traderQuote.amountOut * BigInt(100 - policy.maxSlippagePct)) / 100n;
     await audit("trader", "proposal", {
-      scenario: scenario.name, token: proposal.token, percent: proposal.percentOfTreasury,
+      scenario: scenario.name, simulated_compromise: Boolean(proposal.simulatedCompromise), token: proposal.token, percent: proposal.percentOfTreasury,
       amount_hbar: Number(proposal.amountTinybar) / 1e8, news_ids: proposal.newsIds, reasoning: proposal.reasoning,
     });
     const scheduleId = await proposeSwap({
