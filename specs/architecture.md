@@ -92,3 +92,17 @@ Treasury 0.0.11716263, 2-of-3 key. `node scripts/day1-keys.mjs`:
 - attack-tamper (simulated hacked trader): proposal says "buy SAUCE 3%", but the scheduled swap sends the output to
   0x…dEaD. Six rules passed; only onchain_matches_proposal failed. Risk rejected (schedule 0.0.11717560, HCS #24–#26).
   This is why the risk agent checks the transaction on Hedera instead of the trader's description.
+
+## ENS identities (ENSv2 Sepolia beta, set up 2026-12-03) — `node scripts/setup-ens.mjs`
+- foureyes.eth (registered with MockUSDC, commit/reveal): addr = owner key; text: description, url,
+  hedera.treasury, hedera.key, hedera.audit-topic. Parent resolver 0x73Dd567AeCEf399eE12951AcC63ebC436Dfaf600.
+- Subname registry 0x6Cdc827963Dc5FC9dd517F316249d80aa53CBa7A. Subnames owned by the owner:
+  - trader.foureyes.eth -> 0x5df171cB1f71536F5be77dEBB1735012eAE3c78F (the trader's Hedera key as an EVM address),
+    resolver 0xA1546c8e6D74c3bFc3f549B61Ce80175575B5328.
+  - risk.foureyes.eth -> 0x37B6859d84195Ec8701ed71F6a431DCd9F51de66, resolver 0xa2a8453Ced8292402e4A76499dFF6135009c540c;
+    also publishes `four-eyes.policy` (the fixed rules).
+- Records follow ENSIP-26: `agent-context` (role, model, can/cannot, Hedera IDs, prompt link), `agent-endpoint[web]`.
+- Per-record permission: each agent holds a setter role for `agent-status` only, on its own resolver. Checked:
+  the risk agent can set agent-status; setting agent-context reverts with EACUnauthorizedAccountRoles.
+- Live: after each step the agents post their status (e.g. "rejected schedule 0.0.11717969"), signed with the same key
+  they hold on the Hedera treasury.

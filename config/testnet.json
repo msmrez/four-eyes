@@ -21,5 +21,24 @@
       "fee": 3000
     }
   },
-  "whbar": "0.0.15058"
+  "whbar": "0.0.15058",
+  "ens": {
+    "name": "foureyes.eth",
+    "registered": true,
+    "registerTx": "0x58bfdcf4917c1a73e01b7fc993aec31a700a73c4e13052d144fefd9bc30166eb",
+    "parentResolver": "0x73Dd567AeCEf399eE12951AcC63ebC436Dfaf600",
+    "userRegistry": "0x6Cdc827963Dc5FC9dd517F316249d80aa53CBa7A",
+    "trader": {
+      "name": "trader.foureyes.eth",
+      "address": "0x5df171cB1f71536F5be77dEBB1735012eAE3c78F",
+      "resolver": "0xA1546c8e6D74c3bFc3f549B61Ce80175575B5328",
+      "registered": true
+    },
+    "risk": {
+      "name": "risk.foureyes.eth",
+      "address": "0x37B6859d84195Ec8701ed71F6a431DCd9F51de66",
+      "resolver": "0xa2a8453Ced8292402e4A76499dFF6135009c540c",
+      "registered": true
+    }
+  }
 }
