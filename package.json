@@ -12,5 +12,9 @@
     "@hashgraph/sdk": "^2.81.0",
     "ethers": "^6.17.0",
     "zod": "^4.6.7"
+  },
+  "scripts": {
+    "start": "node src/server.mjs",
+    "cycle": "node scripts/run-cycle.mjs"
   }
 }

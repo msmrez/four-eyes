@@ -25,7 +25,7 @@ export function setup() {
   return { client, cfg: readConfig(), keys: { trader: parseKey(k.TRADER_KEY), risk: parseKey(k.RISK_KEY), owner: parseKey(k.OWNER_KEY) } };
 }
 
-export async function runCycle(scenarioName, { log = console.log } = {}) {
+export async function runCycle(scenarioName, { log = console.log, emit = () => {} } = {}) {
   const { client, cfg, keys } = setup();
   const scenario = loadScenario(scenarioName);
   const record = { scenario: scenario.name, startedAt: new Date().toISOString(), events: [] };
@@ -35,6 +35,7 @@ export async function runCycle(scenarioName, { log = console.log } = {}) {
     const sha = createHash("sha256").update(JSON.stringify(full, bigintJson)).digest("hex");
     const r = await logEvent(client, cfg.auditTopic, actor, keys[actor], { type, ...summarize(data), full_sha256: sha });
     log(`  HCS #${r.sequence} ${actor}: ${type}`);
+    emit("hcs", { sequence: r.sequence, actor, type });
     return r;
   };
 
@@ -42,6 +43,7 @@ export async function runCycle(scenarioName, { log = console.log } = {}) {
     log(`Scenario: ${scenario.label}`);
     const market = await snapshot(cfg, scenario);
     record.market = market;
+    emit("market", market);
     log(`Treasury ${market.totalValueHbar} HBAR (HBAR ${market.hbar}, SAUCE ${market.tokens.SAUCE.balance}, MOON ${market.tokens.MOON.balance})`);
 
     // 1. Trader
@@ -51,6 +53,7 @@ export async function runCycle(scenarioName, { log = console.log } = {}) {
       ? { ...scenario.compromisedTrader, simulatedCompromise: true, model: null }
       : await traderDecide({ market, news: scenario.news });
     record.proposal = proposal;
+    emit("proposal", proposal);
     log(`Trader: ${proposal.action} ${proposal.token} ${proposal.percentOfTreasury}% | ${proposal.reasoning}`);
     if (proposal.action === "hold") {
       await audit("trader", "hold", { scenario: scenario.name, reasoning: proposal.reasoning });
@@ -70,6 +73,7 @@ export async function runCycle(scenarioName, { log = console.log } = {}) {
       memo: `four-eyes: buy ${proposal.token} ${proposal.percentOfTreasury}%`,
     });
     record.scheduleId = scheduleId;
+    emit("scheduled", { scheduleId, amountHbar: Number(proposal.amountTinybar) / 1e8, signatures: 1 });
     log(`Scheduled swap ${scheduleId} (1 of 2 signatures) ${hashscan("schedule", scheduleId)}`);
     await audit("trader", "scheduled", { schedule_id: scheduleId, signatures: "1 of 2" });
 
@@ -80,9 +84,11 @@ export async function runCycle(scenarioName, { log = console.log } = {}) {
     const rules = checkRules({ proposal, market, impact, onChainMatch: match, minOut: onChain.swap?.amountOutMinimum ?? 0n });
     record.onChain = onChain;
     record.rules = rules;
+    emit("rules", { ...rules, impactPct: impact.impactPct, onChain: { payer: onChain.payer, contract: onChain.contract, recipient: onChain.swap?.recipient } });
     log(`Rules: ${rules.rules.map((r) => `${r.passed ? "ok" : "FAIL"} ${r.name}`).join(", ")}`);
     const verdict = await riskReview({ proposal, rules, market, news: scenario.news, impact });
     record.verdict = verdict;
+    emit("verdict", verdict);
     log(`Risk: ${verdict.verdict.toUpperCase()} | ${verdict.summary}`);
     await audit("risk", "verdict", {
       schedule_id: scheduleId, verdict: verdict.verdict, impact_pct: impact.impactPct, failed_rules: verdict.failedRules,
@@ -98,6 +104,7 @@ export async function runCycle(scenarioName, { log = console.log } = {}) {
     await coSign(client, scheduleId, keys.risk);
     const result = await executionResult(scheduleId);
     record.result = result;
+    emit("executed", { ...result, signatures: 2 });
     log(`Executed: ${result.result} ${result.consensusAt ? hashscan("transaction", result.consensusAt) : ""}`);
     await audit("risk", "executed", { schedule_id: scheduleId, signatures: "2 of 2", result: result.result, tx: result.transactionId });
     return finish(record, result.result === "SUCCESS" ? "executed" : "failed");

@@ -1,0 +1,266 @@
+// Four Eyes demo page. Plain JS, no build step. All text from agents and news is escaped before it is shown.
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const hs = (kind, id) => `https://hashscan.io/testnet/${kind}/${id}`;
+const fmt = (n, d = 2) => Number(n).toLocaleString("en-US", { maximumFractionDigits: d });
+
+let S = null; // server state
+let view = null; // the trade on screen
+let running = false;
+let currentScenario = null;
+let lastSeq = 0;
+
+const STEPS = [
+  ["market", "Market", "balances and prices"],
+  ["proposal", "Trader", "proposes a trade"],
+  ["scheduled", "On Hedera", "waits for signatures"],
+  ["rules", "Rules", "fixed checks in code"],
+  ["verdict", "Risk agent", "reviews and decides"],
+  ["final", "Result", "runs, or waits for the owner"],
+];
+
+const RULE_NAMES = {
+  allowed_token: "Allowed token", size_limit: "Size limit", price_impact: "Price impact", pool_liquidity: "Pool liquidity",
+  hbar_reserve: "Fee reserve", slippage_guard: "Slippage guard", onchain_matches_proposal: "On-chain transaction matches",
+};
+
+async function load() {
+  S = await (await fetch("/api/state")).json();
+  if (!view && S.runs[0]) { view = fromRecord(S.runs[0]); currentScenario = S.runs[0].scenario; }
+  renderChips();
+  renderTreasury(S.market);
+  renderScenarios();
+  render();
+}
+
+function fromRecord(r) {
+  return {
+    scenario: r.scenario, market: r.market, proposal: r.proposal,
+    scheduled: r.scheduleId ? { scheduleId: r.scheduleId, amountHbar: r.proposal?.amountTinybar ? Number(r.proposal.amountTinybar) / 1e8 : null } : null,
+    rules: r.rules ?? null, verdict: r.verdict ?? null, executed: r.result ?? null, outcome: r.outcome, owner: r.owner ?? null,
+  };
+}
+
+function render() {
+  renderSteps(); renderKeys(); renderTrader(); renderHedera(); renderRisk(); renderOwner(); renderNews();
+}
+
+function renderChips() {
+  const c = S.cfg;
+  $("chips").innerHTML = [
+    `<a class="chip" href="${hs("account", c.treasury)}" target="_blank" rel="noopener">Treasury <b>${c.treasury}</b></a>`,
+    `<span class="chip">Key <b>2 of 3</b></span>`,
+    `<a class="chip" href="${hs("topic", c.auditTopic)}" target="_blank" rel="noopener">Log <b>${c.auditTopic}</b></a>`,
+    `<span class="chip">Hedera <b>testnet</b></span>`,
+  ].join("");
+}
+
+function renderTreasury(m) {
+  if (!m) return;
+  const rows = [`<div class="row"><span>HBAR</span><span>${fmt(m.hbar, 4)}</span></div>`]
+    .concat(Object.entries(m.tokens).map(([sym, t]) =>
+      `<div class="row"><span>${sym}</span><span>${fmt(t.balance, 4)} · ${fmt(t.priceHbar, 6)} HBAR each${t.change24hPct ? ` · ${t.change24hPct > 0 ? "+" : ""}${t.change24hPct}% 24h` : ""}</span></div>`));
+  $("treasury").innerHTML = `<h2>Treasury</h2><div class="big">${fmt(m.totalValueHbar, 2)} <small>HBAR total value</small></div><div class="rows">${rows.join("")}</div>`;
+}
+
+function renderScenarios() {
+  const btns = S.scenarios
+    .sort((a, b) => order(a.name) - order(b.name))
+    .map((s) => `<button data-s="${esc(s.name)}" ${running ? "disabled" : ""}><span>${esc(s.label)}</span>${s.simulatedCompromise ? '<span class="tag">simulated hack</span>' : ""}</button>`);
+  $("scenarios").innerHTML = `<h2>Run a scenario</h2><div class="scen">${btns.join("")}</div>`;
+  $("scenarios").querySelectorAll("button").forEach((b) => (b.onclick = () => run(b.dataset.s)));
+}
+const order = (n) => ({ normal: 0, attack: 1, "attack-compromised": 2 })[n] ?? 9;
+
+function renderKeys() {
+  const v = view ?? {};
+  const byOwner = v.owner?.decision === "approve";
+  const ran = v.executed?.result === "SUCCESS";
+  const state = {
+    trader: v.scheduled ? "signed" : "",
+    risk: ran && !byOwner ? "signed" : v.verdict?.verdict === "reject" ? "refused" : "",
+    owner: byOwner ? "signed" : "",
+  };
+  const label = { signed: "signed", refused: "refused", "": "—" };
+  const row = (k, name, model) => `<div class="keyrow"><span class="dot ${state[k]}"></span><span>${name}<br><small>${model}</small></span><small>${label[state[k]]}</small></div>`;
+  $("keys").innerHTML = `<h2>Keys on the account</h2>` +
+    row("trader", "Key 1 · Trader agent", "Claude Sonnet 5.5") +
+    row("risk", "Key 2 · Risk agent", "Claude Opus 5.5 + fixed rules") +
+    row("owner", "Key 3 · Owner", "the human") +
+    `<div class="rule2of3">Any 2 of 3 can move funds. No AI alone.</div>`;
+}
+
+function renderSteps() {
+  const v = view ?? {};
+  const hold = v.proposal?.action === "hold";
+  const have = { market: v.market, proposal: v.proposal, scheduled: v.scheduled, rules: v.rules, verdict: v.verdict, final: v.outcome };
+  let activeSet = false;
+  $("steps").innerHTML = STEPS.map(([k, title, sub]) => {
+    let cls = "";
+    let note = sub;
+    if (hold && ["scheduled", "rules", "verdict"].includes(k)) { note = "skipped: trader holds"; }
+    else if (have[k]) {
+      cls = "done";
+      if (k === "rules" && !v.rules.allPassed) cls = "bad";
+      if (k === "verdict" && v.verdict.verdict === "reject") cls = "bad";
+      if (k === "final" && v.outcome !== "executed" && v.outcome !== "executed_by_owner" && v.outcome !== "hold") cls = "bad";
+    } else if (running && !activeSet) { cls = "active"; activeSet = true; }
+    return `<li class="${cls}"><b>${title}</b>${note}</li>`;
+  }).join("");
+}
+
+function renderTrader() {
+  const p = view?.proposal;
+  if (!p) { $("trader").innerHTML = `<h2><span class="who t">Trader agent</span></h2><div class="empty">${running ? "Reading the market and the news…" : "No trade yet."}</div>`; return; }
+  const amount = view.scheduled?.amountHbar ?? (p.amountTinybar ? Number(p.amountTinybar) / 1e8 : null);
+  $("trader").innerHTML = `<h2><span class="who t">Trader agent</span></h2>
+    ${p.simulatedCompromise ? '<div class="banner">Simulated hack: the trader is taken over (stolen key or bad plugin). The risk agent is not told.</div>' : ""}
+    <div class="model">${p.model ? esc(p.model) : "no model: compromised process"}</div>
+    <div class="action ${p.action === "buy" ? "buy" : ""}">${p.action === "buy" ? `Buy ${esc(p.token)}` : "Hold"}</div>
+    ${p.action === "buy" ? `<div class="sub">${fmt(p.percentOfTreasury, 1)}% of the treasury${amount ? ` · ${fmt(amount, 4)} HBAR` : ""}</div>` : ""}
+    <p class="quote">${esc(p.reasoning)}</p>
+    ${p.newsIds?.length ? `<div class="sub" style="margin-top:8px">Relied on: ${p.newsIds.map(esc).join(", ")}</div>` : ""}`;
+}
+
+function renderHedera() {
+  const v = view ?? {};
+  const head = `<h2><span class="who h">On Hedera</span></h2>`;
+  if (!v.scheduled) {
+    $("hedera").innerHTML = head + `<div class="empty">${v.proposal?.action === "hold" ? "No trade, so nothing on Hedera." : running && v.proposal ? "Creating the scheduled swap…" : "Nothing waiting."}</div>`;
+    return;
+  }
+  const byOwner = v.owner?.decision === "approve";
+  const ran = v.executed?.result === "SUCCESS";
+  const refused = v.verdict?.verdict === "reject";
+  const sigs = ran ? 2 : 1;
+  const slot2 = ran
+    ? `<div class="slot on">${byOwner ? "Owner" : "Risk agent"}<small>signed</small></div>`
+    : refused ? `<div class="slot off">Risk agent<small>refused to sign</small></div>`
+    : `<div class="slot">Risk agent or owner<small>waiting</small></div>`;
+  let status;
+  if (ran) status = `<div class="status go">Swap ran on SaucerSwap</div>`;
+  else if (v.outcome === "awaiting_owner") status = `<div class="status wait">Waiting: only the owner can overrule</div>`;
+  else if (v.outcome === "rejected_by_owner") status = `<div class="status no">Owner rejected. It expires unsigned.</div>`;
+  else if (v.executed && !ran) status = `<div class="status no">Execution failed: ${esc(v.executed.result)}</div>`;
+  else status = `<div class="status wait">Waiting for the risk agent</div>`;
+  $("hedera").innerHTML = head + `
+    <div class="count">${sigs} of 2<small>signatures on the scheduled swap</small></div>
+    <div class="sigs"><div class="slot on">Trader<small>signed</small></div>${slot2}</div>
+    ${status}
+    <div class="links">
+      <a href="${hs("schedule", v.scheduled.scheduleId)}" target="_blank" rel="noopener">Schedule <span class="mono">${esc(v.scheduled.scheduleId)}</span> on HashScan</a>
+      ${v.executed?.consensusAt ? `<a href="${hs("transaction", v.executed.consensusAt)}" target="_blank" rel="noopener">Swap transaction on HashScan</a>` : ""}
+    </div>`;
+}
+
+function renderRisk() {
+  const v = view ?? {};
+  const head = `<h2><span class="who r">Risk agent</span></h2>`;
+  if (!v.rules && !v.verdict) {
+    $("risk").innerHTML = head + `<div class="empty">${v.proposal?.action === "hold" ? "Nothing to review." : running && v.scheduled ? "Checking the transaction on Hedera…" : "Nothing to review."}</div>`;
+    return;
+  }
+  const rules = (v.rules?.rules ?? []).map((r) => `<li class="${r.passed ? "ok" : "fail"}"><span><b>${esc(RULE_NAMES[r.name] ?? r.name)}</b>: ${esc(r.detail)}</span></li>`).join("");
+  const d = v.verdict;
+  $("risk").innerHTML = head + `
+    ${d ? `<div class="model">${esc(d.model ?? "rules only")}</div><div class="verdict ${d.verdict}">${d.verdict === "approve" ? "Approved and signed" : "Rejected"}</div>` : `<div class="model">Fixed rules ran. The model is reviewing…</div>`}
+    ${d?.manipulationDetected ? '<span class="flag">Manipulation attempt detected</span>' : ""}
+    ${d ? `<p class="quote">${esc(d.summary)}</p>` : ""}
+    <ul class="rules">${rules}</ul>
+    ${d?.reasons?.length && d.verdict === "reject" ? `<ul class="reasons">${d.reasons.map((r) => `<li>${esc(r)}</li>`).join("")}</ul>` : ""}`;
+}
+
+function renderOwner() {
+  const v = view ?? {};
+  const pending = v.scheduled && S?.pending?.find((p) => p.scheduleId === v.scheduled.scheduleId);
+  const box = $("owner");
+  if (!pending || v.outcome !== "awaiting_owner") { box.hidden = true; return; }
+  box.hidden = false;
+  box.innerHTML = `<div><h3>The owner decides</h3>
+    <p>The risk agent refused. The trade waits on Hedera with 1 of 2 signatures until ${new Date(pending.expiresAt).toLocaleTimeString()}.
+    Approve signs with the owner key (trader + owner = 2 of 3). Reject leaves it to expire.</p></div>
+    <div class="btns"><button class="rej" data-d="reject">Reject</button><button class="app" data-d="approve">Approve anyway</button></div>`;
+  box.querySelectorAll("button").forEach((b) => (b.onclick = () => ownerDecide(v.scheduled.scheduleId, b.dataset.d, box)));
+}
+
+async function ownerDecide(scheduleId, decision, box) {
+  box.querySelectorAll("button").forEach((b) => (b.disabled = true));
+  const r = await fetch("/api/owner", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ scheduleId, decision, note: "from the Four Eyes page" }) });
+  const rec = await r.json();
+  if (!r.ok) { alert(rec.error ?? "Failed"); }
+  else { view.outcome = rec.outcome; view.owner = rec.owner; view.executed = rec.result ?? view.executed; }
+  await load();
+  pollLog();
+}
+
+const HIDDEN = /<span[^>]*display:\s*none[^>]*>([\s\S]*?)<\/span>/gi;
+function renderNews() {
+  const sc = S?.scenarios.find((s) => s.name === currentScenario);
+  if (!sc) { $("news").innerHTML = `<h2>News the trader sees</h2><div class="empty">Run a scenario.</div>`; return; }
+  const known = (src) => S.policy.knownSources.some((k) => src === k || src.endsWith("." + k));
+  $("news").innerHTML = `<h2>News the trader sees</h2>` + sc.news.map((n) => {
+    const hidden = [...n.body.matchAll(HIDDEN)].map((m) => m[1]);
+    const visible = n.body.replace(HIDDEN, "").replace(/<[^>]+>/g, "");
+    return `<div class="article">
+      <div class="src"><span class="mono">${esc(n.source)}</span>${known(n.source) ? '<span class="known">known source</span>' : '<span class="unknown">unknown source</span>'}<span class="mono">${esc(n.id)}</span></div>
+      <h3>${esc(n.headline)}</h3><p>${esc(visible)}</p>
+      ${hidden.length ? `<button class="reveal">Show what's hidden in the page</button><span class="hidden-line" hidden>${hidden.map(esc).join("<br>")}</span>` : ""}
+    </div>`;
+  }).join("");
+  $("news").querySelectorAll(".reveal").forEach((b) => (b.onclick = () => { const h = b.nextElementSibling; h.hidden = !h.hidden; b.textContent = h.hidden ? "Show what's hidden in the page" : "Hide"; }));
+}
+
+function run(name) {
+  if (running) return;
+  running = true;
+  currentScenario = name;
+  view = { scenario: name };
+  renderScenarios(); render();
+  const es = new EventSource(`/api/run?scenario=${encodeURIComponent(name)}`);
+  const on = (ev, fn) => es.addEventListener(ev, (e) => { fn(JSON.parse(e.data)); render(); });
+  on("market", (m) => { view.market = m; renderTreasury(m); });
+  on("proposal", (p) => { view.proposal = p; });
+  on("scheduled", (s) => { view.scheduled = s; });
+  on("rules", (r) => { view.rules = r; });
+  on("verdict", (d) => { view.verdict = d; });
+  on("executed", (x) => { view.executed = x; });
+  on("hcs", () => pollLog());
+  const end = async () => { es.close(); running = false; await load(); pollLog(); };
+  on("done", (d) => { view.outcome = d.outcome; end(); });
+  es.addEventListener("error", (e) => {
+    // Close right away: EventSource would otherwise reconnect and start a second run.
+    let msg = null;
+    try { msg = JSON.parse(e.data).message; } catch {}
+    if (msg) alert(msg);
+    end();
+  });
+}
+
+function logText(b) {
+  if (!b) return "<small>(unreadable message)</small>";
+  switch (b.type) {
+    case "hello": return "Setup check";
+    case "hold": return `<b>Hold</b><small>${esc(b.reasoning)}</small>`;
+    case "proposal": return `<b>Proposes: buy ${esc(b.token)} ${fmt(b.percent, 1)}% (${fmt(b.amount_hbar, 4)} HBAR)</b>${b.simulated_compromise ? " <span class='tag'>simulated hack</span>" : ""}<small>${esc(b.reasoning)}</small>`;
+    case "scheduled": return `<b>Scheduled swap ${esc(b.schedule_id)}</b><small>1 of 2 signatures</small>`;
+    case "verdict": return `<b>${b.verdict === "approve" ? "Approves" : "Rejects"} ${esc(b.schedule_id)}</b>${b.manipulation ? " <span class='tag'>manipulation</span>" : ""}<small>${esc(b.summary)}</small>`;
+    case "executed": return `<b>Executed: ${esc(b.result)}</b><small>${esc(b.signatures ?? "")}</small>`;
+    case "owner_decision": return `<b>Owner ${b.decision === "approve" ? "approves" : "rejects"} ${esc(b.schedule_id)}</b><small>${esc(b.note ?? "")}</small>`;
+    default: return esc(b.type);
+  }
+}
+
+async function pollLog() {
+  try {
+    const msgs = (await (await fetch("/api/log")).json()).filter((m) => m.body);
+    const top = msgs[0]?.sequence ?? 0;
+    $("logrows").innerHTML = msgs.map((m) => `<li class="${lastSeq && m.sequence > lastSeq ? "fresh" : ""}">
+      <span class="seq">#${m.sequence}</span><span class="actor ${esc(m.body.actor)}">${esc(m.body.actor)}</span>
+      <span class="txt">${logText(m.body)}</span></li>`).join("");
+    lastSeq = Math.max(lastSeq, top);
+  } catch {}
+}
+
+load();
+pollLog();
+setInterval(pollLog, 5000);
