@@ -45,3 +45,10 @@ So no AI can move funds alone, and any trade the risk agent refuses needs the hu
 1. The 2-of-3 key works on an account, with ScheduleCreate + ScheduleSign completing under T+R and T+O, and not
    under T alone.
 2. SaucerSwap testnet liquidity. If thin, create our own HTS tokens and pool.
+
+## Day-1 results (2026-12-03, testnet)
+Treasury 0.0.11716263, 2-of-3 key. `node scripts/day1-keys.mjs`:
+- T+R, T+O, R+O: scheduled transfer stays pending after one signature and runs after the second
+  (schedules 0.0.11716283, 0.0.11716284, 0.0.11716285).
+- T only, scheduled: stays pending (0.0.11716287).
+- T only, direct transfer: refused by the network with INVALID_SIGNATURE.
