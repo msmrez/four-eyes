@@ -1,0 +1,83 @@
+/* Four Eyes design tokens and shared pieces (landing + app). */
+:root {
+  --bg: #07090c;
+  --bg-2: #0b0f14;
+  --surface: rgba(255, 255, 255, 0.035);
+  --surface-2: rgba(255, 255, 255, 0.06);
+  --surface-3: rgba(255, 255, 255, 0.09);
+  --line: rgba(255, 255, 255, 0.08);
+  --line-2: rgba(255, 255, 255, 0.15);
+  --ink: #eef2f6;
+  --soft: #a3adbb;
+  --dim: #6c7685;
+  --go: #22d39a;
+  --go-bg: rgba(34, 211, 154, 0.12);
+  --no: #ff4f64;
+  --no-bg: rgba(255, 79, 100, 0.12);
+  --wait: #ffb547;
+  --wait-bg: rgba(255, 181, 71, 0.12);
+  --trader: #6e9bff;
+  --risk: #b48cff;
+  --owner: #eef2f6;
+  --radius: 16px;
+  --display: "Space Grotesk", "Inter", system-ui, sans-serif;
+  --body: "Inter", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0; background: var(--bg); color: var(--ink);
+  font: 16px/1.6 var(--body); -webkit-font-smoothing: antialiased;
+}
+body::before { /* faint grid + glows */
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(900px 500px at 15% -10%, rgba(110, 155, 255, 0.12), transparent 60%),
+    radial-gradient(800px 500px at 95% 0%, rgba(180, 140, 255, 0.10), transparent 60%),
+    linear-gradient(var(--bg), var(--bg-2));
+}
+body::after {
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: 0.5;
+  background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px);
+  background-size: 56px 56px;
+  mask-image: radial-gradient(ellipse 80% 60% at 50% 0%, #000 30%, transparent 75%);
+}
+h1, h2, h3, h4 { font-family: var(--display); margin: 0; letter-spacing: -0.02em; font-weight: 600; }
+a { color: inherit; }
+.mono { font-family: var(--mono); font-size: 0.86em; }
+.wrap { max-width: 1200px; margin: 0 auto; padding: 0 24px; }
+
+/* nav */
+.nav { position: sticky; top: 0; z-index: 20; backdrop-filter: blur(14px); background: rgba(7, 9, 12, 0.7); border-bottom: 1px solid var(--line); }
+.nav .wrap { display: flex; align-items: center; justify-content: space-between; height: 64px; gap: 16px; }
+.logo { display: flex; align-items: center; gap: 10px; text-decoration: none; font: 600 19px var(--display); letter-spacing: -0.02em; }
+.logo img { width: 30px; height: 30px; }
+.nav-links { display: flex; align-items: center; gap: 26px; font-size: 14px; color: var(--soft); }
+.nav-links a { text-decoration: none; }
+.nav-links a:hover { color: var(--ink); }
+
+/* buttons */
+.btn { display: inline-flex; align-items: center; gap: 8px; padding: 11px 18px; border-radius: 12px; font: 600 15px var(--body);
+  text-decoration: none; border: 1px solid var(--line-2); background: var(--surface-2); color: var(--ink); cursor: pointer; transition: transform .15s, background .15s, border-color .15s; }
+.btn:hover { transform: translateY(-1px); background: var(--surface-3); border-color: rgba(255,255,255,.25); }
+.btn.primary { background: var(--ink); color: #07090c; border-color: var(--ink); }
+.btn.primary:hover { background: #fff; }
+.btn.small { padding: 8px 14px; font-size: 14px; border-radius: 10px; }
+
+/* pills and chips */
+.pill { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line-2);
+  background: var(--surface); font-size: 13px; color: var(--soft); }
+.pill .live { width: 8px; height: 8px; border-radius: 50%; background: var(--go); box-shadow: 0 0 0 0 rgba(34,211,154,.6); animation: ping 2s infinite; }
+@keyframes ping { 0% { box-shadow: 0 0 0 0 rgba(34,211,154,.55); } 80%,100% { box-shadow: 0 0 0 8px rgba(34,211,154,0); } }
+.tag { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--wait-bg); color: var(--wait); white-space: nowrap; }
+.tag.no { background: var(--no-bg); color: var(--no); }
+.tag.go { background: var(--go-bg); color: var(--go); }
+
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}

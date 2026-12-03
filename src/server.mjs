@@ -92,7 +92,7 @@ const server = createServer(async (req, res) => {
       try { return json(res, 200, await ownerDecide(scheduleId, decision, String(note ?? "").slice(0, 200))); }
       finally { busy = false; }
     }
-    const file = url.pathname === "/" ? "index.html" : url.pathname.slice(1);
+    const file = url.pathname === "/" ? "index.html" : url.pathname === "/app" ? "app.html" : url.pathname.slice(1);
     if (!/^[\w.-]+$/.test(file) || !existsSync(new URL(file, WEB))) { res.writeHead(404); return res.end("not found"); }
     res.writeHead(200, { "content-type": TYPES[extname(file)] ?? "application/octet-stream" });
     res.end(readFileSync(new URL(file, WEB)));
