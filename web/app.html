@@ -3,45 +3,42 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Four Eyes</title>
+<title>Four Eyes · Live demo</title>
+<link rel="icon" href="eyes.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="base.css">
 <link rel="stylesheet" href="app.css">
-<link rel="icon" href="eyes.svg">
 </head>
 <body>
-<header class="bar">
-  <div class="brand">
-    <img src="eyes.svg" alt="" width="34" height="34">
-    <div>
-      <h1>Four Eyes</h1>
-      <p>An AI trading agent that can never move money alone.</p>
-    </div>
+<nav class="nav">
+  <div class="wrap wide">
+    <a class="logo" href="/"><img src="eyes.svg" alt="">Four Eyes <span class="badge">live demo</span></a>
+    <div class="chips" id="chips"></div>
   </div>
-  <div class="chips" id="chips"></div>
-</header>
+</nav>
 
-<main>
+<main class="wrap wide">
   <section class="top">
-    <div class="card" id="treasury"><h2>Treasury</h2><div class="loading">Loading…</div></div>
-    <div class="card" id="scenarios"><h2>Run a scenario</h2></div>
-    <div class="card" id="keys"><h2>Keys on the account</h2></div>
+    <div class="card panel" id="treasury"><h2>Treasury</h2><div class="loading">Loading…</div></div>
+    <div class="card panel" id="scenarios"><h2>Run a scenario</h2></div>
+    <div class="card panel" id="keys"><h2>Keys on the account</h2></div>
   </section>
 
   <ol class="steps" id="steps"></ol>
 
   <section class="trade">
-    <div class="col card" id="trader"><h2><span class="who t">Trader agent</span></h2><div class="empty">No trade yet.</div></div>
-    <div class="col card" id="hedera"><h2><span class="who h">On Hedera</span></h2><div class="empty">Nothing waiting.</div></div>
-    <div class="col card" id="risk"><h2><span class="who r">Risk agent</span></h2><div class="empty">Nothing to review.</div></div>
+    <div class="col card panel" id="trader"><h2><span class="who t">Trader agent</span></h2><div class="empty">No trade yet.</div></div>
+    <div class="col card panel" id="hedera"><h2><span class="who h">On Hedera</span></h2><div class="empty">Nothing waiting.</div></div>
+    <div class="col card panel" id="risk"><h2><span class="who r">Risk agent</span></h2><div class="empty">Nothing to review.</div></div>
   </section>
 
   <section class="owner card" id="owner" hidden></section>
 
   <section class="bottom">
-    <div class="card" id="news"><h2>News the trader sees</h2></div>
-    <div class="card" id="log"><h2>Public log <small>Hedera Consensus Service</small></h2><ol class="log" id="logrows"></ol></div>
+    <div class="card panel" id="news"><h2>News the trader sees</h2></div>
+    <div class="card panel" id="log"><h2>Public log <small>Hedera Consensus Service</small></h2><ol class="log" id="logrows"></ol></div>
   </section>
 </main>
 <script src="app.js"></script>
