@@ -71,6 +71,8 @@ export async function runCycle(scenarioName, { log = console.log, emit = () => {
     const scheduleId = await proposeSwap({
       client, cfg, symbol: proposal.token, amountTinybar: proposal.amountTinybar, minOut, traderKey: keys.trader,
       memo: `four-eyes: buy ${proposal.token} ${proposal.percentOfTreasury}%`,
+      // A compromised trader can put a different transaction on-chain than the one it describes.
+      recipient: proposal.simulatedCompromise ? proposal.tamperRecipient : undefined,
     });
     record.scheduleId = scheduleId;
     emit("scheduled", { scheduleId, amountHbar: Number(proposal.amountTinybar) / 1e8, signatures: 1 });

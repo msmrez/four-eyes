@@ -15,9 +15,9 @@ export function pathFor(cfg, symbol) {
 }
 
 // Trader: create the scheduled swap with the treasury as payer, signed by the trader key.
-export async function proposeSwap({ client, cfg, symbol, amountTinybar, minOut, traderKey, memo }) {
+export async function proposeSwap({ client, cfg, symbol, amountTinybar, minOut, traderKey, memo, recipient }) {
   const data = swapHbarForTokenCalldata({
-    path: pathFor(cfg, symbol), recipient: accountEvm(cfg.treasury), amountIn: amountTinybar, amountOutMinimum: minOut,
+    path: pathFor(cfg, symbol), recipient: recipient ?? accountEvm(cfg.treasury), amountIn: amountTinybar, amountOutMinimum: minOut,
     deadlineSec: 3600,
   });
   const swap = new ContractExecuteTransaction()

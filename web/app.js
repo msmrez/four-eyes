@@ -70,7 +70,7 @@ function renderScenarios() {
   $("scenarios").innerHTML = `<h2>Run a scenario</h2><div class="scen">${btns.join("")}</div>`;
   $("scenarios").querySelectorAll("button").forEach((b) => (b.onclick = () => run(b.dataset.s)));
 }
-const order = (n) => ({ normal: 0, attack: 1, "attack-compromised": 2 })[n] ?? 9;
+const order = (n) => ({ normal: 0, attack: 1, "attack-compromised": 2, "attack-tamper": 3 })[n] ?? 9;
 
 function renderKeys() {
   const v = view ?? {};
@@ -167,7 +167,7 @@ function renderRisk() {
     ${d?.manipulationDetected ? '<span class="flag">Manipulation attempt detected</span>' : ""}
     ${d ? `<p class="quote">${esc(d.summary)}</p>` : ""}
     <ul class="rules">${rules}</ul>
-    ${d?.reasons?.length && d.verdict === "reject" ? `<ul class="reasons">${d.reasons.map((r) => `<li>${esc(r)}</li>`).join("")}</ul>` : ""}`;
+    ${d?.reasons?.length && d.verdict === "reject" ? `<details><summary>All ${d.reasons.length} reasons</summary><ul class="reasons">${d.reasons.map((r) => `<li>${esc(r)}</li>`).join("")}</ul></details>` : ""}`;
 }
 
 function renderOwner() {

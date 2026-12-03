@@ -89,3 +89,6 @@ Treasury 0.0.11716263, 2-of-3 key. `node scripts/day1-keys.mjs`:
   Schedule 0.0.11717373 waits with 1 of 2 signatures for the owner (HCS #13–#15).
 - First normal run was rejected by a rounding bug in the slippage rule (fixed); that schedule (0.0.11717326) was
   left for the owner and expires unsigned.
+- attack-tamper (simulated hacked trader): proposal says "buy SAUCE 3%", but the scheduled swap sends the output to
+  0x…dEaD. Six rules passed; only onchain_matches_proposal failed. Risk rejected (schedule 0.0.11717560, HCS #24–#26).
+  This is why the risk agent checks the transaction on Hedera instead of the trader's description.

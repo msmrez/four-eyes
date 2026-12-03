@@ -104,6 +104,7 @@ main { max-width: 1440px; margin: 0 auto; padding: 0 24px 40px; display: grid; g
 .rules li.fail::before { content: "✗"; color: var(--no); }
 .rules li.fail { color: var(--no); }
 .reasons { margin: 8px 0 0; padding-left: 18px; }
+details summary { cursor: pointer; color: var(--soft); font-size: 14px; }
 .flag { display: inline-block; margin: 6px 0; padding: 4px 10px; border-radius: 999px; background: var(--no); color: #fff; font-size: 13px; font-weight: 600; }
 
 .owner { border: 2px solid var(--ink); display: grid; grid-template-columns: 1fr auto; gap: 16px; align-items: center; }
