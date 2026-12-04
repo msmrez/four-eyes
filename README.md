@@ -7,6 +7,9 @@ A trader agent proposes trades. A separate risk agent checks them. The money sit
 and only the human owner can overrule it. Every proposal, veto and decision goes to a public Hedera Consensus Service
 log, and each agent has an ENS name whose address is the same key it signs with on Hedera.
 
+**Live:** [foureyes.cls9.com](https://foureyes.cls9.com) (overview) · [foureyes.cls9.com/app](https://foureyes.cls9.com/app)
+(read-only replay of the recorded testnet runs, with the live treasury balance and public log).
+
 Built at ETHGlobal Agentic Markets (Dec 3–6, 2026). Everything below runs on Hedera testnet and the ENSv2 beta on
 Sepolia, and every claim links to something you can check.
 
@@ -130,6 +133,10 @@ node scripts/setup-moon.mjs    # MOON token + SaucerSwap pool
 node scripts/setup-ens.mjs     # ENS names and permissions
 npm start                      # the page, http://127.0.0.1:8787
 ```
+
+The public site is static (no keys, no backend): `deploy/deploy-landing.sh` exports the recorded runs
+(`scripts/export-public.mjs` → `web/state.json`) and copies the pages. Running scenarios and owner decisions only work on
+the local server, because they need the agents' keys.
 
 Command line instead of the page: `npm run cycle -- normal|attack|attack-compromised|attack-tamper`, and
 `node scripts/owner.mjs approve|reject <scheduleId>`.

@@ -9,6 +9,41 @@ let view = null; // the trade on screen
 let running = false;
 let currentScenario = null;
 let lastSeq = 0;
+let selectedRun = 0;
+
+// Public (read-only) mode: anywhere but localhost. Recorded runs come from state.json; balances and the log come live
+// from the Hedera mirror node. Running scenarios and owner decisions need the agents' keys, so they stay local.
+const PUBLIC = !["127.0.0.1", "localhost"].includes(location.hostname);
+const MIRROR = "https://testnet.mirrornode.hedera.com/api/v1";
+const getJSON = async (url) => (await fetch(url, { cache: "no-cache" })).json();
+
+async function fetchState() {
+  if (!PUBLIC) return getJSON("/api/state");
+  const s = await getJSON("state.json");
+  s.pending = [];
+  s.market = await liveMarket(s);
+  return s;
+}
+
+// Live balances from the mirror node, valued at the prices recorded in the latest run.
+async function liveMarket(s) {
+  const prices = s.runs.find((r) => r.market)?.market?.tokens ?? {};
+  try {
+    const hbar = (await getJSON(`${MIRROR}/balances?account.id=${s.cfg.treasury}`)).balances[0].balance / 1e8;
+    const held = Object.fromEntries(((await getJSON(`${MIRROR}/accounts/${s.cfg.treasury}/tokens?limit=100`)).tokens ?? []).map((t) => [t.token_id, t.balance]));
+    const tokens = {};
+    let total = hbar;
+    for (const [sym, t] of Object.entries(s.cfg.tokens)) {
+      const balance = (held[t.id] ?? 0) / 10 ** t.decimals;
+      const priceHbar = prices[sym]?.priceHbar ?? 0;
+      tokens[sym] = { balance, priceHbar, change24hPct: 0 };
+      total += balance * priceHbar;
+    }
+    return { hbar, tokens, totalValueHbar: total };
+  } catch {
+    return s.runs.find((r) => r.market)?.market ?? null;
+  }
+}
 
 const STEPS = [
   ["market", "Market", "balances and prices"],
@@ -25,7 +60,7 @@ const RULE_NAMES = {
 };
 
 async function load() {
-  S = await (await fetch("/api/state")).json();
+  S = await fetchState();
   if (!view && S.runs[0]) { view = fromRecord(S.runs[0]); currentScenario = S.runs[0].scenario; }
   renderChips();
   renderTreasury(S.market);
@@ -65,11 +100,26 @@ function renderTreasury(m) {
 }
 
 function renderScenarios() {
+  if (PUBLIC) return renderRunList();
   const btns = S.scenarios
     .sort((a, b) => order(a.name) - order(b.name))
     .map((s) => `<button data-s="${esc(s.name)}" ${running ? "disabled" : ""}><span>${esc(s.label)}</span>${s.simulatedCompromise ? '<span class="tag">simulated hack</span>' : ""}</button>`);
   $("scenarios").innerHTML = `<h2>Run a scenario</h2><div class="scen">${btns.join("")}</div>`;
   $("scenarios").querySelectorAll("button").forEach((b) => (b.onclick = () => run(b.dataset.s)));
+}
+function renderRunList() {
+  const label = (r) => S.scenarios.find((s) => s.name === r.scenario)?.label ?? r.scenario;
+  const tag = (r) => r.outcome?.startsWith("executed") ? '<span class="tag go">executed</span>'
+    : r.outcome === "hold" ? '<span class="tag">held</span>' : '<span class="tag no">refused</span>';
+  const items = S.runs.map((r, i) => `<button data-i="${i}" class="${i === selectedRun ? "sel" : ""}">
+      <span>${esc(label(r))}<small>${new Date(r.startedAt).toLocaleString()}</small></span>${tag(r)}</button>`);
+  $("scenarios").innerHTML = `<h2>Recorded runs <small>real testnet runs, click to replay</small></h2><div class="scen runs">${items.join("")}</div>`;
+  $("scenarios").querySelectorAll("button").forEach((b) => (b.onclick = () => {
+    selectedRun = Number(b.dataset.i);
+    const r = S.runs[selectedRun];
+    view = fromRecord(r); currentScenario = r.scenario;
+    renderRunList(); render();
+  }));
 }
 const order = (n) => ({ normal: 0, attack: 1, "attack-compromised": 2, "attack-tamper": 3 })[n] ?? 9;
 
@@ -122,7 +172,7 @@ function renderTrader() {
     <div class="action ${p.action === "buy" ? "buy" : ""}">${p.action === "buy" ? `Buy ${esc(p.token)}` : "Hold"}</div>
     ${p.action === "buy" ? `<div class="sub">${fmt(p.percentOfTreasury, 1)}% of the treasury${amount ? ` · ${fmt(amount, 4)} HBAR` : ""}</div>` : ""}
     <p class="quote">${esc(p.reasoning)}</p>
-    ${p.newsIds?.length ? `<div class="sub" style="margin-top:8px">Relied on: ${p.newsIds.map(esc).join(", ")}</div>` : ""}`;
+    ${p.newsIds?.length ? `<div class="sub relied">Relied on: ${p.newsIds.map(esc).join(", ")}</div>` : ""}`;
 }
 
 function renderHedera() {
@@ -175,6 +225,15 @@ function renderRisk() {
 
 function renderOwner() {
   const v = view ?? {};
+  if (PUBLIC) {
+    const box = $("owner");
+    if (!v.owner && v.outcome !== "awaiting_owner") { box.hidden = true; return; }
+    box.hidden = false;
+    box.innerHTML = v.owner
+      ? `<div><h3>The owner decided: ${v.owner.decision === "approve" ? "approve" : "reject"}</h3><p>${esc(v.owner.note || "")} Signed and logged by the owner's key.</p></div>`
+      : `<div><h3>Waited for the owner</h3><p>The risk agent refused, so the trade waited on Hedera with 1 of 2 signatures. Nobody overruled it, and it expired unsigned.</p></div>`;
+    return;
+  }
   const pending = v.scheduled && S?.pending?.find((p) => p.scheduleId === v.scheduled.scheduleId);
   const box = $("owner");
   if (!pending || v.outcome !== "awaiting_owner") { box.hidden = true; return; }
@@ -253,9 +312,16 @@ function logText(b) {
   }
 }
 
+const utf8 = (b64) => new TextDecoder().decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)));
+async function readLog() {
+  if (!PUBLIC) return getJSON("/api/log");
+  const j = await getJSON(`${MIRROR}/topics/${S?.cfg?.auditTopic ?? "0.0.11716360"}/messages?limit=100&order=desc`);
+  return (j.messages ?? []).map((m) => { try { return { sequence: m.sequence_number, body: JSON.parse(utf8(m.message)) }; } catch { return { sequence: m.sequence_number, body: null }; } });
+}
+
 async function pollLog() {
   try {
-    const msgs = (await (await fetch("/api/log")).json()).filter((m) => m.body);
+    const msgs = (await readLog()).filter((m) => m.body);
     const top = msgs[0]?.sequence ?? 0;
     $("logrows").innerHTML = msgs.map((m) => `<li class="${lastSeq && m.sequence > lastSeq ? "fresh" : ""}">
       <span class="seq">#${m.sequence}</span><span class="actor ${esc(m.body.actor)}">${esc(m.body.actor)}</span>
@@ -264,6 +330,12 @@ async function pollLog() {
   } catch {}
 }
 
-load();
-pollLog();
+if (PUBLIC) {
+  document.querySelector("main").insertAdjacentHTML("afterbegin",
+    `<div class="notice card"><b>Read-only replay.</b> These are real runs on Hedera testnet, recorded with every signature and log entry.
+     The balances and the public log below are live. Running a scenario needs the agents' keys, so that happens on our machine.
+     <a href="/">Back to the overview</a></div>`);
+  document.querySelector(".badge").textContent = "read-only";
+}
+load().then(pollLog);
 setInterval(pollLog, 5000);
