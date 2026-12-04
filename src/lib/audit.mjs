@@ -1,12 +1,35 @@
-// Audit log on Hedera Consensus Service. Each actor signs its own messages with its own key;
-// the topic's submit key is 1 of [trader, risk, owner], so nobody else can write to it.
+// Audit log on Hedera Consensus Service. The topic's submit key is 1 of [trader, risk, owner], so nobody else can
+// write to it. That alone says "one of the three wrote this line", not which one, so every line also carries the
+// writer's own signature over its content, made with the key that actor holds on the treasury.
 import { TopicMessageSubmitTransaction, TopicId } from "@hashgraph/sdk";
+import { ethers } from "ethers";
+import { canonical } from "./canonical.mjs";
 
 export const MIRROR = "https://testnet.mirrornode.hedera.com/api/v1";
 
+const SIGNATURE_ROOM = 150; // bytes of the 1024-byte chunk kept free for the signature
+
+// One line of the log: the event, cut to fit one HCS chunk, then signed by the actor (EIP-191 over the canonical
+// JSON of the line without `sig`). To check a line, recover the address from `sig` and compare it with the keys on
+// the treasury, or with the address the actor's ENS name resolves to (logSigner below, web/ens.js in the browser,
+// scripts/verify-log.mjs for the whole log).
+export function signedLogMessage(actor, actorKey, event, at = new Date().toISOString()) {
+  const body = fit({ v: 1, actor, at, ...event }, 1000 - SIGNATURE_ROOM);
+  let sig = null;
+  try { sig = new ethers.Wallet("0x" + actorKey.toStringRaw()).signMessageSync(canonical(body)); } catch { /* not a secp256k1 key: the line goes out unsigned */ }
+  return JSON.stringify(sig ? { ...body, sig } : body);
+}
+
+// The address that signed a log line (a parsed message), or null if it is unsigned or the signature is malformed.
+export function logSigner(message) {
+  const { sig, ...body } = message ?? {};
+  if (typeof sig !== "string") return null;
+  try { return ethers.verifyMessage(canonical(body), sig); } catch { return null; }
+}
+
 // event: { type: "proposal" | "verdict" | "signature" | "result" | "owner_decision" | ..., ...fields }
 export async function logEvent(client, topicId, actor, actorKey, event) {
-  const message = JSON.stringify(fit({ v: 1, actor, at: new Date().toISOString(), ...event }));
+  const message = signedLogMessage(actor, actorKey, event);
   const tx = await new TopicMessageSubmitTransaction()
     .setTopicId(TopicId.fromString(topicId.toString()))
     .setMessage(message)

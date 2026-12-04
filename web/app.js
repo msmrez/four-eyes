@@ -161,7 +161,7 @@ function renderKeys() {
   };
   const label = { signed: "signed", refused: "refused", "": "—" };
   const ens = S?.cfg?.ens ?? {};
-  const live = (k) => { const r = S?.ensLive?.[ens[k]?.name]; if (!r) return ""; return r.hederaKeyIndex >= 0 ? ` <span class="tag go" title="ENS address ${esc(r.address)} is key ${r.hederaKeyIndex + 1} on the treasury">ENS = treasury key ✓</span>` : ` <span class="tag no">ENS ≠ treasury key</span>`; };
+  const live = (k) => { const r = S?.ensLive?.[ens[k]?.name]; if (!r) return ""; if (r.error) return ` <span class="tag" title="${esc(r.error)}">name not resolvable right now</span>`; if (!r.hederaKeys) return ` <span class="tag" title="The Hedera mirror node did not answer, so the comparison could not be made">treasury keys not readable right now</span>`; return r.hederaKeyIndex >= 0 ? ` <span class="tag go" title="ENS address ${esc(r.address)} is key ${r.hederaKeyIndex + 1} on the treasury">ENS = treasury key ✓</span>` : ` <span class="tag no">ENS ≠ treasury key</span>`; };
   const ensLink = (k) => ens[k]?.registered ? `<br><a class="ens" href="https://sepolia.etherscan.io/address/${esc(ens[k].resolver)}" target="_blank" rel="noopener">${esc(ens[k].name)}</a>${live(k)}` : "";
   const row = (k, name, model) => `<div class="keyrow"><span class="dot ${state[k]}"></span><span>${name}<br><small>${model}</small>${ensLink(k)}</span><small>${label[state[k]]}</small></div>`;
   $("keys").innerHTML = `<h2>Keys on the account</h2>` +
@@ -342,7 +342,7 @@ function logText(b) {
     case "verdict": return `<b>${b.verdict === "approve" ? "Approves" : "Rejects"} ${esc(b.schedule_id)}</b>${b.manipulation ? " <span class='tag'>manipulation</span>" : ""}<small>${esc(b.summary)}</small>`;
     case "executed": return `<b>Executed: ${esc(b.result)}</b><small>${esc(b.signatures ?? "")}</small>`;
     case "review_sold": return `<b>Sold a review of ${esc(b.schedule_id)} for ${fmt(b.price_hbar, 4)} HBAR</b>${b.external ? "" : " <span class='tag'>our own test payment</span>"}<small>${esc(b.verdict ?? "")} · paid by ${esc(b.payer ?? "?")} · cost about ${fmt(b.cost_hbar ?? 0, 4)} HBAR</small>`;
-    case "owner_decision": return `<b>Owner ${b.decision === "approve" ? "approves" : "rejects"} ${esc(b.schedule_id)}</b><small>${esc(b.note ?? "")}</small>`;
+    case "owner_decision": return `<b>Owner ${b.decision === "approve" ? (b.signed === false ? "tried to approve (the signature failed)" : "approves") : "rejects"} ${esc(b.schedule_id)}</b><small>${esc(b.note ?? "")}${b.transaction?.warnings?.length ? ` · signed although: ${esc(b.transaction.warnings.join("; "))}` : ""}</small>`;
     default: return esc(b.type);
   }
 }
@@ -358,9 +358,12 @@ async function pollLog() {
   try {
     const msgs = (await readLog()).filter((m) => m.body);
     const top = msgs[0]?.sequence ?? 0;
-    $("logrows").innerHTML = msgs.map((m) => `<li class="${lastSeq && m.sequence > lastSeq ? "fresh" : ""}">
+    // Each line is signed by its writer; check the signature against the keys on the treasury, here in the browser.
+    const E = window.FourEyesENS;
+    const sigs = await Promise.all(msgs.map((m) => (E?.logSignature ? E.logSignature(m.body, S?.cfg?.treasury).catch(() => null) : null)));
+    $("logrows").innerHTML = msgs.map((m, i) => `<li class="${lastSeq && m.sequence > lastSeq ? "fresh" : ""}">
       <span class="seq">#${m.sequence}</span><span class="actor ${esc(m.body.actor)}">${esc(m.body.actor)}</span>
-      <span class="txt">${logText(m.body)}</span></li>`).join("");
+      <span class="txt">${logText(m.body)}${E?.signatureTag ? E.signatureTag(sigs[i]) : ""}</span></li>`).join("");
     lastSeq = Math.max(lastSeq, top);
   } catch {}
 }

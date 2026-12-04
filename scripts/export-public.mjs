@@ -15,7 +15,9 @@ const scenarios = readdirSync(SCENARIOS).filter((f) => f.endsWith(".json")).map(
   return { name: s.name, label: s.label, simulatedCompromise: Boolean(s.compromisedTrader), rulesEdited: Boolean(s.tamperedRiskPolicy), news: s.news };
 });
 
-const keep = ["scenario", "startedAt", "finishedAt", "outcome", "scheduleId", "market", "proposal", "rules", "verdict", "result", "owner", "riskProcess", "derived"];
+// "events" are the full records behind the log lines: each line's full_sha256 is the SHA-256 of its event here
+// (without `actor` and `at`), so anyone can check a shortened line against what was actually decided.
+const keep = ["scenario", "startedAt", "finishedAt", "outcome", "scheduleId", "market", "proposal", "rules", "verdict", "result", "owner", "riskProcess", "derived", "events"];
 const runs = (existsSync(RUNS) ? readdirSync(RUNS) : [])
   .filter((f) => f.endsWith(".json"))
   .map((f) => JSON.parse(readFileSync(new URL(f, RUNS), "utf8")))

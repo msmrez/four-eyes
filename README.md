@@ -62,7 +62,9 @@ sequenceDiagram
   with 1 signature: the owner can complete it with key 3, or delete it on the spot (Reject uses a separate cancel key
   that is not on the treasury, so it can stop trades but never move funds).
 - **Every step** (proposal, schedule, verdict, result, owner decision) goes to an HCS topic that only the three actors
-  can write to, each signing its own messages. Each message carries a SHA-256 of the full record.
+  can write to. Each line carries its writer's own signature over its content, so a reader can tell which of the
+  three wrote it: the pages check that in the browser against the keys on the treasury, and
+  `node scripts/verify-log.mjs` checks the whole log with no keys. Each line also carries a SHA-256 of the full record.
 
 ## What we measured
 
@@ -105,7 +107,8 @@ Reproduce: `node scripts/eval-abc.mjs 5`, then `node scripts/eval-report.mjs`.
    The risk agent catches it because it decodes the scheduled transaction itself. It also refuses a second call
    riding along next to the swap, and a gas limit above the expected one (the treasury pays for gas).
 3. **The human is a key, not a dashboard.** Disputed trades wait on Hedera as scheduled transactions; the owner's
-   override is a signature, and it is logged with both agents' arguments.
+   override is a signature, and it is logged with both agents' arguments. The owner key reads the chain too: it
+   signs only a pending swap paid by the treasury, and the log records what the signed transaction actually does.
 4. **Agent identity is the signing key, and anyone can check it.** `trader.foureyes.eth` resolves to the trader's
    Hedera key (same secp256k1 key, as an EVM address). Our pages read the ENS records live and check each address
    against the keys on the Hedera treasury, in the browser. The names are held by the human side, not the agents; each
@@ -211,7 +214,8 @@ node scripts/associate-usdc.mjs  # the treasury can receive the USDC its ENS nam
 node scripts/publish-policy.mjs  # publish config/policy.json to risk.foureyes.eth (needed after any rule change)
 node scripts/split-keys.mjs      # one key file per role, so each program reads only its own key
 node scripts/setup-risk-account.mjs  # the risk agent's own Hedera account: pays its own fees, can be paid
-npm test                       # rules, on-chain check, risk agent, paid review round trip (no network, no keys)
+npm test                       # rules, on-chain check, risk agent, owner, log signatures, paid review (no network, no keys)
+node scripts/verify-log.mjs    # who signed each line of the public log (no keys)
 npm start                      # the page, http://127.0.0.1:8787
 ```
 
@@ -287,11 +291,10 @@ and `node scripts/owner.mjs approve|reject <scheduleId>`.
   price-based and is bounded by the size, impact, liquidity and oracle rules.
 - The oracle rule requires a fresh independent price. The pool-vs-oracle gap is measured but not enforced on testnet
   (see "How it uses Hedera").
-- The log proves that one of the three key holders wrote a message: the topic's submit key is 1 of 3 and the
-  `actor` field is the writer's own claim. Once the risk agent has its own account, the mirror node shows that
-  account as the payer of its messages; the trader and the owner still share one payer in this demo. Each message's
-  SHA-256 covers a full record that stays on the demo machine. Next: each actor signs its message body with its own
-  key, and the full records are published.
+- Log lines written before Dec 5 carry no signature: for those, the topic's submit key (1 of 3) only proves that
+  one of the three key holders wrote them. Newer lines are signed by their writer. The full records behind the
+  lines are published for the runs in the replay (`events` in `web/state.json`); for other runs they stay on the
+  demo machine, and only the SHA-256 is public.
 - A swap costs about 0.7 HBAR in gas (about $0.03), which is large only because the testnet treasury is tiny. Fees
   count toward the daily cap; there is no separate rule on the fee of a single trade.
 - The review service takes the payment after the work (the default x402 flow), so a buyer whose payment then fails

@@ -1,4 +1,5 @@
 // Read-only facts from the Hedera mirror node that the risk agent needs and cannot take from anyone's word.
+import { ethers } from "ethers";
 import { MIRROR } from "./audit.mjs";
 
 const HOST = new URL(MIRROR).origin;
@@ -43,6 +44,16 @@ export async function feesPaid(account, { hours = 24 * 30, now = Date.now(), fet
     url = j.links?.next ? HOST + j.links.next : null;
   }
   return { feesTinybar: fees, feesHbar: Number(fees) / 1e8 };
+}
+
+// The EVM addresses of the secp256k1 keys on an account, in the order they appear in its key list. For the
+// treasury that order is trader, risk, owner. (The mirror node returns the key as protobuf hex; each ECDSA key is
+// field 7, 33 bytes: 3a 21 02|03 ...)
+export function keyAddresses(protobufKeyHex) {
+  return [...String(protobufKeyHex ?? "").matchAll(/3a21(0[23][0-9a-f]{64})/gi)].map((m) => ethers.computeAddress("0x" + m[1]));
+}
+export async function treasuryKeyAddresses(account, { fetchJson = getJson } = {}) {
+  return keyAddresses((await fetchJson(`${MIRROR}/accounts/${account}?limit=1&transactions=false`)).key?.key);
 }
 
 // An account's ids: 0.0.x and its EVM address (the key's address for an alias account, else the long-zero form).

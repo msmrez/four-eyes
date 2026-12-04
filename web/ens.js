@@ -72,5 +72,27 @@ window.FourEyesENS = (() => {
     }
     return out;
   }
-  return { lookup, deepCheck };
+  // Who wrote a log line. Every line carries the writer's signature over its content (see src/lib/audit.mjs).
+  // Recover the signing address and find it among the treasury's keys, whose order is trader, risk, owner.
+  // Returns null for an unsigned (older) line; { ok } when the signer is the key of the actor the line names.
+  const canonical = (v) => Array.isArray(v) ? `[${v.map(canonical).join(",")}]`
+    : v && typeof v === "object" ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonical(v[k])}`).join(",")}}` : JSON.stringify(v);
+  const ROLE_KEY = { trader: 0, risk: 1, owner: 2 };
+  let treasuryKeys = null;
+  async function logSignature(body, treasury) {
+    if (!body || typeof body.sig !== "string") return null;
+    let address;
+    try { const { sig, ...rest } = body; address = window.ethers.verifyMessage(canonical(rest), sig).toLowerCase(); } catch { return { ok: false, reason: "the signature is malformed" }; }
+    if (!treasuryKeys || !treasuryKeys.length) treasuryKeys = await treasuryKeyAddresses(treasury).catch(() => []);
+    if (!treasuryKeys.length) return { ok: null, address, reason: "the treasury keys could not be read right now" };
+    const keyIndex = treasuryKeys.indexOf(address);
+    if (keyIndex < 0) return { ok: false, address, reason: "signed by a key that is not on the treasury" };
+    if (keyIndex !== ROLE_KEY[body.actor]) return { ok: false, address, keyIndex, reason: `signed by key ${keyIndex + 1}, which is not the key of the actor this line names` };
+    return { ok: true, address, keyIndex };
+  }
+  const signatureTag = (s) => !s ? "" : s.ok === true ? ` <span class="tag go" title="signed by treasury key ${s.keyIndex + 1} (${s.address})">signed ✓</span>`
+    : s.ok === null ? ` <span class="tag" title="${s.reason}">signed ${s.address.slice(0, 6)}…${s.address.slice(-4)}</span>`
+    : ` <span class="tag no" title="${s.reason}">signature does not match</span>`;
+
+  return { lookup, deepCheck, logSignature, signatureTag };
 })();

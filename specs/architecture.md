@@ -220,3 +220,21 @@ gained a key), `node scripts/setup-risk-account.mjs`, then one normal and one qu
   network fees. Buyer: `scripts/buy-review.mjs`.
 - The risk prompt gained two sentences (where the proposal fields come from; the daily cap in the list of checks).
   The A/B/C numbers were produced before this change; rerun `node scripts/eval-abc.mjs 5` to confirm them.
+
+## Signed log lines, owner checks (2026-12-05)
+Status when written: offline tests only (`npm test`, 53 tests), not yet run on testnet.
+
+- Every log line is now signed by its writer: the line is cut to fit one HCS chunk (850 bytes, leaving room), then
+  signed with the actor's key (EIP-191 over the canonical JSON) and the signature is added as `sig`. Recovering the
+  address and finding it among the treasury's keys says which actor wrote the line. Checked on the mirror node's
+  copy of the treasury key: the key list decodes to three addresses, the first is the address of
+  trader.foureyes.eth and the second the address of risk.foureyes.eth. The pages verify each line in the browser
+  (`web/ens.js`); `node scripts/verify-log.mjs` does it for the whole log with no keys. A line written with one
+  actor's key but naming another shows as not matching. Lines written before this change are unsigned.
+- The export now includes each run's `events`, the full records whose SHA-256 the log lines carry.
+- Owner approval: the signature comes first and the log line after, and a failed signature is logged as failed
+  (it used to log "approve" before signing). The owner key signs only a pending schedule that is a swap paid by the
+  treasury; anything else is refused before signing (the owner key is also the log topic's admin key, so signing an
+  arbitrary schedule could do more than move funds). The owner can still overrule the risk agent; the decision is
+  logged with what the transaction does (token, amount, recipient) and how it differs from a plain swap.
+- The pages no longer show a red "not a treasury key" when the mirror node or the ENS lookup simply did not answer.

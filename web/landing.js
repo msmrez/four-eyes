@@ -76,7 +76,7 @@ function line(b) {
     case "scheduled": return [`Scheduled swap ${esc(b.schedule_id)}`, "1 of 2 signatures"];
     case "verdict": return [`${b.verdict === "approve" ? "Approves" : "Rejects"} ${esc(b.schedule_id)}${b.manipulation ? " <span class='tag no'>manipulation</span>" : ""}`, b.summary];
     case "executed": return [`Executed: ${esc(b.result)}`, b.signatures];
-    case "owner_decision": return [`Owner ${b.decision === "approve" ? "approves" : "rejects"} ${esc(b.schedule_id)}`, b.note];
+    case "owner_decision": return [`Owner ${b.decision === "approve" ? (b.signed === false ? "tried to approve (the signature failed)" : "approves") : "rejects"} ${esc(b.schedule_id)}`, b.note];
     case "review_sold": return [`Sold a review of ${esc(b.schedule_id)} for ${esc(b.price_hbar)} HBAR${b.external ? "" : " <span class='tag'>own test payment</span>"}`, `${b.verdict ?? ""} · paid by ${b.payer ?? "?"}`];
     case "hold": return ["Holds", b.reasoning];
     case "hello": return ["Setup check", ""];
@@ -96,10 +96,13 @@ async function loadFeed() {
     const rows = (j.messages ?? []).map((m) => {
       try { return { seq: m.sequence_number, ts: m.consensus_timestamp, b: JSON.parse(utf8(m.message)) }; } catch { return null; }
     }).filter((r) => r && r.b?.type && r.b.type !== "hello").slice(0, 8);
-    $("feed").innerHTML = rows.map((r) => {
+    // Each line is signed by its writer; check the signature against the keys on the treasury, here in the browser.
+    const E = window.FourEyesENS;
+    const sigs = await Promise.all(rows.map((r) => (E?.logSignature ? E.logSignature(r.b, CFG.treasury).catch(() => null) : null)));
+    $("feed").innerHTML = rows.map((r, i) => {
       const [title, detail] = line(r.b);
       return `<li><span class="seq">#${r.seq}</span><span class="who ${esc(r.b.actor)}">${esc(r.b.actor)}</span>
-        <span class="what"><b>${title}</b><small>${esc(detail ?? "")}</small></span><time>${ago(r.ts)}</time></li>`;
+        <span class="what"><b>${title}</b>${E?.signatureTag ? E.signatureTag(sigs[i]) : ""}<small>${esc(detail ?? "")}</small></span><time>${ago(r.ts)}</time></li>`;
     }).join("") || `<li class="muted">No messages yet.</li>`;
   } catch {
     $("feed").innerHTML = `<li class="muted">Couldn't reach the mirror node.</li>`;
@@ -122,7 +125,8 @@ const short = (a) => (a ? `${a.slice(0, 6)}…${a.slice(-4)}` : "—");
 function idCard(el, r) {
   const ctx = (() => { try { return JSON.parse(r.records["agent-context"] ?? "{}"); } catch { return {}; } })();
   const pol = (() => { try { return JSON.parse(r.records["four-eyes.policy"] ?? "null"); } catch { return null; } })();
-  const check = r.hederaKeyIndex >= 0
+  const check = !r.hederaKeys ? `<span class="tag" title="The Hedera mirror node did not answer, so the comparison could not be made">treasury keys not readable right now</span>`
+    : r.hederaKeyIndex >= 0
     ? `<span class="tag go">key ${r.hederaKeyIndex + 1} of ${r.hederaKeys} on treasury ✓</span>`
     : `<span class="tag no">not a treasury key</span>`;
   const rows = [

@@ -11,7 +11,8 @@ import { fileURLToPath } from "node:url";
 import { actor } from "./lib/hedera.mjs";
 import { readConfig } from "./lib/config.mjs";
 import { logEvent } from "./lib/audit.mjs";
-import { coSign, executionResult, cancelSchedule } from "./chain.mjs";
+import { coSign, executionResult, cancelSchedule, inspectSchedule, checkTransaction } from "./chain.mjs";
+import { TESTNET } from "./lib/saucerswap.mjs";
 import { traderPropose } from "./trader-side.mjs";
 import { loadRun, saveRun, loadScenario } from "./runs.mjs";
 
@@ -76,24 +77,58 @@ export function runAgentProcess(script, args, { env = process.env, log = console
   });
 }
 
-// Owner decision on a schedule the risk agent refused. Owner key and cancel key only.
-export async function ownerDecide(scheduleId, decision, note = "") {
-  const cfg = readConfig();
+// The owner's hands: Hedera with the owner key and the cancel key. Tests replace this with fakes.
+export function ownerIo(cfg) {
   const { client, keys } = actor(["owner", "cancel"]);
+  return {
+    inspect: (scheduleId) => inspectSchedule(client, scheduleId),
+    audit: (type, data) => logEvent(client, cfg.auditTopic, "owner", keys.owner, { type, ...data }),
+    coSign: (scheduleId) => coSign(client, scheduleId, keys.owner),
+    cancel: (scheduleId) => cancelSchedule(client, scheduleId, keys.cancel),
+    executionResult: (scheduleId) => executionResult(scheduleId),
+    save: (part, outcome) => saveRun(part, outcome),
+    close: () => client.close(),
+  };
+}
+
+// Owner decision on a schedule the risk agent refused. Owner key and cancel key only.
+export async function ownerDecide(scheduleId, decision, note = "", { io = null, cfg = readConfig() } = {}) {
+  if (!/^0\.0\.\d+$/.test(String(scheduleId))) throw new Error(`"${scheduleId}" is not a schedule ID`);
+  if (!["approve", "reject"].includes(decision)) throw new Error('the decision is "approve" or "reject"');
+  const ownIo = !io;
+  io ??= ownerIo(cfg);
+  const at = new Date().toISOString();
   try {
-    const audit = (type, data) => logEvent(client, cfg.auditTopic, "owner", keys.owner, { type, schedule_id: scheduleId, ...data });
     if (decision === "reject") {
       // Reject = delete the pending schedule now, so it can never run (not just let it expire).
-      const status = await cancelSchedule(client, scheduleId, keys.cancel).catch((e) => `not deleted: ${e.status?.toString() ?? e.message}`);
-      await audit("owner_decision", { decision: "reject", schedule_deleted: status === "SUCCESS", note });
-      return saveRun({ scheduleId, owner: { decision: "reject", deleted: status === "SUCCESS", note, at: new Date().toISOString() } }, "rejected_by_owner");
+      const status = await io.cancel(scheduleId).catch((e) => `not deleted: ${e.status?.toString() ?? e.message}`);
+      await io.audit("owner_decision", { schedule_id: scheduleId, decision: "reject", schedule_deleted: status === "SUCCESS", note });
+      return io.save({ scheduleId, owner: { decision: "reject", deleted: status === "SUCCESS", note, at } }, "rejected_by_owner");
     }
-    await audit("owner_decision", { decision: "approve", note });
-    await coSign(client, scheduleId, keys.owner);
-    const result = await executionResult(scheduleId);
-    await audit("executed", { signatures: "2 of 2 (trader + owner)", result: result.result, tx: result.transactionId });
-    return saveRun({ scheduleId, owner: { decision: "approve", note, at: new Date().toISOString() }, result }, result.result === "SUCCESS" ? "executed_by_owner" : "failed");
+
+    // Approve = the owner's key completes the 2 of 3. The owner key reads the chain as well: it signs only a
+    // pending swap paid by the treasury, and the log records what was signed, taken from the transaction itself.
+    // The owner may still overrule the risk agent (that is the point of the third key); what the transaction
+    // does differently from a plain swap to the treasury is logged with the decision.
+    const onChain = await io.inspect(scheduleId);
+    if (onChain.executed || onChain.deleted) throw new Error(`Schedule ${scheduleId} is already ${onChain.executed ? "executed" : "deleted"}: nothing to approve`);
+    if (onChain.payer !== cfg.treasury || onChain.contract !== TESTNET.router.toString() || !onChain.swap) {
+      throw new Error(`Schedule ${scheduleId} is not a swap paid by the treasury: the owner key will not sign it`);
+    }
+    const tx = checkTransaction(onChain, { cfg });
+    const transaction = { token: tx.symbol, amount_hbar: Number(onChain.swap.amountIn) / 1e8, recipient: onChain.swap.recipient, gas: onChain.gas, warnings: tx.problems };
+    try {
+      await io.coSign(scheduleId);
+    } catch (e) {
+      // The log must not say "approved" for a signature that never happened.
+      await Promise.resolve(io.audit("owner_decision", { schedule_id: scheduleId, decision: "approve", signed: false, error: e.status?.toString() ?? e.message, note })).catch(() => {});
+      throw e;
+    }
+    await io.audit("owner_decision", { schedule_id: scheduleId, decision: "approve", signed: true, transaction, note });
+    const result = await io.executionResult(scheduleId);
+    await io.audit("executed", { schedule_id: scheduleId, signatures: "2 of 2 (trader + owner)", result: result.result, tx: result.transactionId });
+    return io.save({ scheduleId, owner: { decision: "approve", note, at, signedTransaction: transaction }, result }, result.result === "SUCCESS" ? "executed_by_owner" : "failed");
   } finally {
-    client.close();
+    if (ownIo) io.close();
   }
 }
