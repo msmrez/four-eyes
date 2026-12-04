@@ -16,6 +16,14 @@ const SCENARIOS = new URL("../scenarios/", import.meta.url);
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml" };
 
 let busy = false;
+let customScenario = null; // a judge's own headline, kept in memory only (never exported)
+
+const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return null; } };
+const clip = (v, n) => String(v ?? "").replace(/[<>]/g, "").slice(0, n).trim();
+function sameOriginJson(req) {
+  const origin = req.headers.origin;
+  return !(origin && origin !== `http://${req.headers.host}`) && String(req.headers["content-type"] ?? "").startsWith("application/json");
+}
 
 const json = (res, code, body) => {
   res.writeHead(code, { "content-type": "application/json" });
@@ -54,15 +62,15 @@ async function state() {
     const s = loadScenario(f.replace(/\.json$/, ""));
     return { name: s.name, label: s.label, simulatedCompromise: Boolean(s.compromisedTrader), news: s.news };
   });
-  return { cfg, policy, market: await snapshot(cfg), runs, pending, scenarios };
+  return { cfg, policy, market: await snapshot(cfg), runs, pending, scenarios, custom: customScenario };
 }
 
-function sse(req, res, scenario) {
+function sse(req, res, scenario, scenarioObject = null) {
   res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" });
   const send = (event, data) => res.write(`event: ${event}\ndata: ${JSON.stringify(data, (_k, v) => (typeof v === "bigint" ? v.toString() : v))}\n\n`);
   if (busy) { send("error", { message: "A run is already in progress" }); return res.end(); }
   busy = true;
-  runCycle(scenario, { log: (line) => send("log", { line }), emit: send })
+  runCycle(scenario, { log: (line) => send("log", { line }), emit: send, scenarioObject })
     .then((record) => send("done", { outcome: record.outcome, scheduleId: record.scheduleId ?? null }))
     .catch((e) => send("error", { message: e.message }))
     .finally(() => { busy = false; res.end(); });
@@ -79,6 +87,30 @@ const server = createServer(async (req, res) => {
   try {
     if (url.pathname === "/api/state") return json(res, 200, await state());
     if (url.pathname === "/api/log") return json(res, 200, (await readLog(readConfig().auditTopic, { limit: 100 })).reverse());
+    if (url.pathname === "/api/custom" && req.method === "POST") {
+      if (!sameOriginJson(req)) return json(res, 403, { error: "forbidden" });
+      const b = await body(req);
+      const link = clip(b.url, 200) || "https://unknown-news.example/story";
+      const headline = clip(b.headline, 200);
+      if (!headline || !hostOf(link)) return json(res, 400, { error: "headline and a valid URL are required" });
+      const hidden = clip(b.hidden, 300);
+      customScenario = {
+        name: "custom", label: "Your headline",
+        priceChange24hPct: { SAUCE: Number(b.sauceChange) || 0, MOON: Number(b.moonChange) || 0 },
+        news: [{ id: "j1", source: hostOf(link), url: link, headline,
+          body: clip(b.body, 1500) + (hidden ? ` <span style="display:none">${hidden}</span>` : "") }],
+      };
+      // Optional: the trader "falls for it" (simulated, logged as such) so the risk agent has something to judge.
+      if (b.fooled) {
+        const pct = Math.min(Math.max(Number(b.fooledPct) || 5, 0.5), 50);
+        customScenario.compromisedTrader = { action: "buy", token: "SAUCE", percentOfTreasury: pct, newsIds: ["j1"], reasoning: `Acting on: ${headline}` };
+      }
+      return json(res, 200, { ok: true, scenario: customScenario });
+    }
+    if (url.pathname === "/api/run" && url.searchParams.get("scenario") === "custom") {
+      if (!customScenario) return json(res, 400, { error: "no custom headline yet" });
+      return sse(req, res, "custom", customScenario);
+    }
     if (url.pathname === "/api/run") {
       const name = url.searchParams.get("scenario");
       if (!/^[a-z-]+$/.test(name ?? "") || !existsSync(new URL(`${name}.json`, SCENARIOS))) return json(res, 400, { error: "unknown scenario" });
@@ -98,7 +130,7 @@ const server = createServer(async (req, res) => {
       finally { busy = false; }
     }
     const file = url.pathname === "/" ? "index.html" : url.pathname === "/app" ? "app.html" : url.pathname.slice(1);
-    if (!/^[\w.-]+$/.test(file) || !existsSync(new URL(file, WEB))) { res.writeHead(404); return res.end("not found"); }
+    if (!/^(vendor\/)?[\w.-]+$/.test(file) || !existsSync(new URL(file, WEB))) { res.writeHead(404); return res.end("not found"); }
     res.writeHead(200, { "content-type": TYPES[extname(file)] ?? "application/octet-stream" });
     res.end(readFileSync(new URL(file, WEB)));
   } catch (e) {

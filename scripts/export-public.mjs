@@ -21,6 +21,8 @@ const runs = (existsSync(RUNS) ? readdirSync(RUNS) : [])
   .filter((r) => r.proposal) // skip incomplete runs
   // Rejected only by a rounding bug in our slippage rule (fixed; see specs/architecture.md). Not a real decision.
   .filter((r) => r.scheduleId !== "0.0.11717326")
+  // Judges' own headlines from the live demo are never published.
+  .filter((r) => r.scenario !== "custom")
   .sort((a, b) => (b.startedAt ?? "").localeCompare(a.startedAt ?? ""))
   .slice(0, 24)
   .map((r) => {

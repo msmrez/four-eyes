@@ -159,3 +159,19 @@ details summary:hover { color: var(--soft); }
 .scen.runs button span small { display: block; color: var(--dim); font-size: 12px; font-weight: 400; margin-top: 2px; }
 .scen.runs button.sel { border-color: var(--trader); background: rgba(110,155,255,.10); }
 .relied { margin-top: 8px; }
+
+/* judge's own headline */
+.custom { margin-top: 12px; border-top: 1px dashed var(--line-2); padding-top: 10px; }
+.custom summary { font-weight: 600; color: var(--soft); font-size: 14px; }
+.custom form { display: grid; gap: 8px; margin-top: 10px; }
+.custom input, .custom textarea { width: 100%; background: var(--bg-2); color: var(--ink); border: 1px solid var(--line-2); border-radius: 10px;
+  padding: 9px 11px; font: 14px var(--body); }
+.custom input:focus, .custom textarea:focus { outline: none; border-color: var(--trader); }
+.custom .row2 { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.custom label { color: var(--dim); font-size: 13px; display: flex; align-items: center; gap: 8px; }
+.custom label input { width: 80px; }
+.custom button { font: 600 14px var(--display); padding: 9px 16px; border-radius: 10px; border: 0; background: var(--ink); color: #07090c; cursor: pointer; }
+.custom button:disabled { opacity: .5; cursor: wait; }
+.custom label.fooled { color: var(--soft); flex-wrap: wrap; }
+.custom label.fooled input[type=checkbox] { width: auto; }
+.custom label.fooled input[type=number] { width: 70px; }

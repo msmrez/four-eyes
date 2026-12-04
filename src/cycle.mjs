@@ -12,6 +12,7 @@ import { proposeSwap, inspectSchedule, matchesProposal, coSign, executionResult,
 import { traderDecide } from "./agents/trader.mjs";
 import { riskReview } from "./agents/risk.mjs";
 import { postStatus } from "./ens/status.mjs";
+import { publishedPolicyCheck } from "./ens/policy-check.mjs";
 
 const RUNS = new URL("../data/runs/", import.meta.url);
 
@@ -26,9 +27,9 @@ export function setup() {
   return { client, cfg: readConfig(), keys: { trader: parseKey(k.TRADER_KEY), risk: parseKey(k.RISK_KEY), owner: parseKey(k.OWNER_KEY), cancel: parseKey(k.CANCEL_KEY) } };
 }
 
-export async function runCycle(scenarioName, { log = console.log, emit = () => {} } = {}) {
+export async function runCycle(scenarioName, { log = console.log, emit = () => {}, scenarioObject = null } = {}) {
   const { client, cfg, keys } = setup();
-  const scenario = loadScenario(scenarioName);
+  const scenario = scenarioObject ?? loadScenario(scenarioName);
   const record = { scenario: scenario.name, startedAt: new Date().toISOString(), events: [] };
   const audit = async (actor, type, data) => {
     const full = { type, ...data };
@@ -88,7 +89,8 @@ export async function runCycle(scenarioName, { log = console.log, emit = () => {
     const onChain = await inspectSchedule(client, scheduleId);
     const match = matchesProposal(onChain, { cfg, symbol: proposal.token, amountTinybar: proposal.amountTinybar });
     const impact = await priceImpact(cfg, market, proposal.token, onChain.swap?.amountIn ?? proposal.amountTinybar);
-    const rules = checkRules({ proposal, market, impact, onChainMatch: match, minOut: onChain.swap?.amountOutMinimum ?? 0n, news: scenario.news });
+    const publishedPolicy = await publishedPolicyCheck();
+    const rules = checkRules({ proposal, market, impact, onChainMatch: match, minOut: onChain.swap?.amountOutMinimum ?? 0n, news: scenario.news, publishedPolicy });
     record.onChain = onChain;
     record.rules = rules;
     emit("rules", { ...rules, impactPct: impact.impactPct, onChain: { payer: onChain.payer, contract: onChain.contract, recipient: onChain.swap?.recipient } });

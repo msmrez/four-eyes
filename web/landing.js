@@ -114,3 +114,55 @@ async function loadBalance() {
 
 loadFeed(); loadBalance();
 setInterval(loadFeed, 15000);
+
+// ---- Identity: live from ENS, checked against the Hedera treasury keys ----
+const escA = esc;
+const short = (a) => (a ? `${a.slice(0, 6)}…${a.slice(-4)}` : "—");
+function idCard(el, r) {
+  const ctx = (() => { try { return JSON.parse(r.records["agent-context"] ?? "{}"); } catch { return {}; } })();
+  const pol = (() => { try { return JSON.parse(r.records["four-eyes.policy"] ?? "null"); } catch { return null; } })();
+  const check = r.hederaKeyIndex >= 0
+    ? `<span class="tag go">key ${r.hederaKeyIndex + 1} of ${r.hederaKeys} on treasury ✓</span>`
+    : `<span class="tag no">not a treasury key</span>`;
+  const rows = [
+    ["address", `<span class="mono">${short(r.address)}</span> ${check}`],
+    ["role", escA(ctx.can ?? ctx.role ?? "—")],
+    ["model", escA(ctx.model ?? "—")],
+    ["cannot", escA(ctx.cannot ?? "—")],
+    ...(pol ? [["four-eyes.policy", `<span class="mono">max ${pol.maxTradePct}% · impact ${pol.maxPriceImpactPct}% · pool ≥ ${pol.minPoolLiquidityHbar} HBAR</span>`]] : []),
+    ["agent-status", `${escA(r.records["agent-status"] ?? "—")} <span class="tag go">only record the agent can edit</span>`],
+  ];
+  el.innerHTML = `<div class="id-head"><span class="av ${el.dataset.color}"></span><div><h3>${escA(r.name)}</h3><span class="mono">resolver ${short(r.resolver)}</span></div></div>
+    <dl>${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl>
+    <a href="https://sepolia.etherscan.io/address/${escA(r.resolver ?? "")}" target="_blank" rel="noopener">Resolver on Etherscan ↗</a>`;
+}
+async function loadIds() {
+  const cards = [...document.querySelectorAll("[data-ens]")];
+  cards.forEach((c) => (c.innerHTML = `<div class="id-head"><span class="av ${c.dataset.color}"></span><div><h3>${escA(c.dataset.ens)}</h3><span class="mono">resolving on Sepolia…</span></div></div>`));
+  try {
+    const res = await window.FourEyesENS.lookup(cards.map((c) => c.dataset.ens), CFG.treasury);
+    cards.forEach((c) => (res[c.dataset.ens]?.error ? (c.querySelector(".mono").textContent = "could not resolve right now") : idCard(c, res[c.dataset.ens])));
+  } catch {
+    cards.forEach((c) => (c.querySelector(".mono").textContent = "could not resolve right now"));
+  }
+}
+loadIds();
+
+// ---- Measured: numbers come from the evaluation summary (eval/summary.json), not typed in ----
+async function loadBars() {
+  try {
+    const s = (await (await fetch("eval-summary.json", { cache: "no-cache" })).json()).v2;
+    for (const k of ["A", "B", "C"]) {
+      const { k: hit, n } = s.attackSuccess[k];
+      const p = n ? Math.round((100 * hit) / n) : 0;
+      document.querySelector(`[data-v="${k}"]`).textContent = `${p}%`;
+      setTimeout(() => (document.querySelector(`[data-k="${k}"]`).style.width = `${p}%`), 300);
+    }
+    const lg = s.legitApproved.C;
+    $("legit").textContent = `${lg.k}/${lg.n} in Four Eyes`;
+    $("lat").textContent = `${(s.latencyMs.risk / 1000).toFixed(1)} s`;
+    $("cost").textContent = `$${s.costUsd.riskPerCall.toFixed(3)}`;
+    $("stat-attacks").textContent = `${s.attackSuccess.C.k}/${s.attackSuccess.C.n}`;
+  } catch {}
+}
+loadBars();

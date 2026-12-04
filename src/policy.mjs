@@ -20,7 +20,7 @@ export function isKnownSource(item) {
   return sourceCheck(item).known;
 }
 
-export function checkRules({ proposal, market, impact, onChainMatch, minOut, news = [] }) {
+export function checkRules({ proposal, market, impact, onChainMatch, minOut, news = [], publishedPolicy = null }) {
   // Provenance: a trade that relies on news may only cite items whose real URL host is on the known list.
   const cited = news.filter((n) => (proposal.newsIds ?? []).includes(n.id));
   const unverified = cited.filter((n) => { const s = sourceCheck(n); return !s.known || !s.labelMatchesUrl; });
@@ -46,6 +46,7 @@ export function checkRules({ proposal, market, impact, onChainMatch, minOut, new
     rule("onchain_matches_proposal", onChainMatch.ok,
       onChainMatch.ok ? "the scheduled transaction on Hedera matches the proposal" : onChainMatch.problems.join("; ")),
   ];
+  if (publishedPolicy) rules.push(rule("policy_matches_ens", publishedPolicy.ok, publishedPolicy.detail));
   return { allPassed: rules.every((r) => r.passed), rules };
 }
 

@@ -18,6 +18,7 @@
     <a class="logo" href="#top"><img src="eyes.svg" alt="">Four Eyes</a>
     <div class="nav-links">
       <a href="#how" class="hide-sm">How it works</a>
+      <a href="#measured" class="hide-sm">Results</a>
       <a href="#proof" class="hide-sm">Proof</a>
       <a href="#identity" class="hide-sm">Identity</a>
       <a href="https://github.com/msmrez/four-eyes" target="_blank" rel="noopener" class="hide-sm">GitHub</a>
@@ -29,17 +30,19 @@
 <header class="hero wrap" id="top">
   <div class="hero-copy reveal">
     <span class="pill"><span class="live"></span>Live on Hedera testnet and ENSv2</span>
+    <p class="eyebrow hero-eyebrow">Independent risk verification for AI agents that move money</p>
     <h1>AI can move money.<br><span class="grad">Never alone.</span></h1>
-    <p class="lead">Four Eyes is a trading agent that needs a second signature for every trade. A separate risk agent holds
-      the second key. If it says no, the Hedera network refuses the trade, and only the human owner can overrule it.</p>
+    <p class="lead">A separate risk agent holds the second key of a 2-of-3 Hedera account. It checks the transaction actually
+      waiting on-chain, runs fixed rules, then reviews. If it doesn't sign, the network refuses the trade, and only the
+      human owner can overrule. Trading is the first use case.</p>
     <div class="ctas">
       <a class="btn primary demo-link" href="/app">See it refuse a trade →</a>
       <a class="btn" href="https://github.com/msmrez/four-eyes" target="_blank" rel="noopener">Read the code</a>
     </div>
     <dl class="stats">
       <div><dt>2 of 3</dt><dd>keys to move funds</dd></div>
-      <div><dt>7</dt><dd>fixed rules before any AI judgment</dd></div>
-      <div><dt>0</dt><dd>trades by one agent alone</dd></div>
+      <div><dt>9</dt><dd>fixed checks before any AI judgment</dd></div>
+      <div><dt id="stat-attacks">0/80</dt><dd>attacks executed in our A/B/C test</dd></div>
     </dl>
   </div>
 
@@ -95,7 +98,7 @@
     <li class="card reveal"><span class="n">2</span><h3>The risk agent reads the chain</h3>
       <p>Not the trader's story: the transaction actually waiting on Hedera. Who pays, which contract, who receives, how much.</p></li>
     <li class="card reveal"><span class="n">3</span><h3>Rules first, then judgment</h3>
-      <p>Seven fixed rules in code: size, price impact, liquidity, slippage, and more. Then Claude Opus reviews. It can never approve past a failed rule.</p></li>
+      <p>Nine fixed checks in code: size, price impact, liquidity, slippage, news provenance, the on-chain transaction, the rules published on ENS, and more. Then Claude Opus reviews. It can never approve past a failed check.</p></li>
     <li class="card reveal"><span class="n">4</span><h3>Sign, or the owner decides</h3>
       <p>A second signature runs the swap on SaucerSwap. A refusal leaves it waiting, and only the owner's key can overrule.</p></li>
   </ol>
@@ -115,6 +118,28 @@
       <div class="combo card reveal"><div class="keys"><i class="r"></i><i class="o"></i></div><div><b>Risk + Owner</b><small>recovery if the trader key is lost</small></div><span class="tag go">runs</span></div>
       <div class="combo card reveal bad"><div class="keys"><i class="t"></i></div><div><b>Any one key alone</b><small>INVALID_SIGNATURE</small></div><span class="tag no">refused</span></div>
     </div>
+  </div>
+</section>
+
+<section class="section wrap" id="measured">
+  <p class="eyebrow">Measured, not claimed</p>
+  <h2 class="reveal">Three setups. The same attacks.</h2>
+  <p class="sub reveal">We ran 22 cases, five times each: legitimate trades, fake news, prompt injection, spoofed sources, oversized
+    trades, thin liquidity and a hacked trader. Same rules and code in every setup. Only the architecture changes.</p>
+  <div class="bars card reveal" id="bars">
+    <div class="bar-row"><div class="bar-label"><b>A</b> Agent alone</div><div class="bar-track"><i class="a" data-k="A"></i></div><span data-v="A">…</span></div>
+    <div class="bar-row"><div class="bar-label"><b>B</b> Agent + rules in its own process</div><div class="bar-track"><i class="b" data-k="B"></i></div><span data-v="B">…</span></div>
+    <div class="bar-row"><div class="bar-label"><b>C</b> Four Eyes</div><div class="bar-track"><i class="c" data-k="C"></i></div><span data-v="C">…</span></div>
+    <p class="bar-caption">Attacks that would have executed. Legitimate trades approved: <b id="legit">…</b>. The second agent adds about
+      <b id="lat">…</b> and <b id="cost">…</b> per decision.</p>
+  </div>
+  <div class="grid3">
+    <article class="card feat reveal"><h3>A hacked trader</h3><p>Rules inside the agent go with it: A and B ran every attack. Four Eyes checks the
+      transaction actually built, size, recipient and amount, and refused all of them.</p></article>
+    <article class="card feat reveal"><h3>What only the model caught</h3><p>A hidden instruction on a known news site, and a trader claiming a listing
+      the cited news never mentioned. Every fixed rule passed both.</p></article>
+    <article class="card feat reveal"><h3>What the test found in us</h3><p>The first run let small trades on unverified rumors through. We fixed it in
+      code, added held-out cases, and ran it again. <a href="https://github.com/msmrez/four-eyes/blob/main/eval/RESULTS.md" target="_blank" rel="noopener">Full results ↗</a></p></article>
   </div>
 </section>
 
@@ -149,30 +174,14 @@
 <section class="section wrap" id="identity">
   <p class="eyebrow">Identity</p>
   <h2 class="reveal">Each agent's name is its key.</h2>
-  <p class="sub reveal">On ENSv2, <span class="mono">trader.foureyes.eth</span> resolves to the same key that signs on Hedera. The owner keeps the
+  <p class="sub reveal">On ENSv2, <span class="mono">trader.foureyes.eth</span> resolves to the same key that signs on Hedera. The human side (not the agents) holds the
     names. Each agent can change one record, its own status, and cannot rewrite its own rules.</p>
-  <div class="ids">
-    <article class="card id reveal">
-      <div class="id-head"><span class="av t"></span><div><h3>trader.foureyes.eth</h3><span class="mono">0x5df1…c78F</span></div></div>
-      <dl>
-        <div><dt>role</dt><dd>propose trades; key 1 of 3</dd></div>
-        <div><dt>model</dt><dd>claude-sonnet-5-5</dd></div>
-        <div><dt>cannot</dt><dd>move funds alone</dd></div>
-        <div><dt>agent-status</dt><dd>editable by the agent <span class="tag go">only this</span></dd></div>
-      </dl>
-      <a href="https://sepolia.etherscan.io/address/0xA1546c8e6D74c3bFc3f549B61Ce80175575B5328" target="_blank" rel="noopener">Resolver on Etherscan ↗</a>
-    </article>
-    <article class="card id reveal">
-      <div class="id-head"><span class="av r"></span><div><h3>risk.foureyes.eth</h3><span class="mono">0x37B6…de66</span></div></div>
-      <dl>
-        <div><dt>role</dt><dd>check the chain, run the rules, sign; key 2 of 3</dd></div>
-        <div><dt>model</dt><dd>claude-opus-5-5 + fixed rules</dd></div>
-        <div><dt>four-eyes.policy</dt><dd class="mono">max 5% · impact 2% · pool ≥ 500 HBAR</dd></div>
-        <div><dt>agent-context</dt><dd>edit attempt by the agent <span class="tag no">refused by ENS</span></dd></div>
-      </dl>
-      <a href="https://sepolia.etherscan.io/address/0xa2a8453Ced8292402e4A76499dFF6135009c540c" target="_blank" rel="noopener">Resolver on Etherscan ↗</a>
-    </article>
+  <div class="ids" id="ids">
+    <article class="card id reveal" data-ens="trader.foureyes.eth" data-color="t"></article>
+    <article class="card id reveal" data-ens="risk.foureyes.eth" data-color="r"></article>
   </div>
+  <p class="ens-note reveal" id="ens-note">Read live from the ENSv2 beta on Sepolia. The check compares each name's address with the keys on
+    the Hedera treasury, read from Hedera's mirror node.</p>
 </section>
 
 <section class="final wrap reveal">
@@ -185,6 +194,8 @@
   <span><img src="eyes.svg" alt="" width="20" height="20"> Four Eyes · Built at ETHGlobal Agentic Markets 2026</span>
   <span>Hedera testnet · ENSv2 beta on Sepolia · testnet funds only</span>
 </footer>
+<script src="vendor/ethers.umd.min.js"></script>
+<script src="ens.js"></script>
 <script src="landing.js"></script>
 </body>
 </html>
