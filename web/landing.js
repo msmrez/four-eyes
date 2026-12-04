@@ -131,6 +131,8 @@ function idCard(el, r) {
     ["cannot", escA(ctx.cannot ?? "—")],
     ...(pol ? [["four-eyes.policy", `<span class="mono">max ${pol.maxTradePct}% · impact ${pol.maxPriceImpactPct}% · pool ≥ ${pol.minPoolLiquidityHbar} HBAR</span>`]] : []),
     ["agent-status", `${escA(r.records["agent-status"] ?? "—")} <span class="tag go">only record the agent can edit</span>`],
+    ["ERC-8004 · Hedera", `<span class="mono" data-erc8004>checking…</span>`],
+    ["ENSIP-28 accounts", `<span class="mono" data-ensip28>checking…</span>`],
   ];
   el.innerHTML = `<div class="id-head"><span class="av ${el.dataset.color}"></span><div><h3>${escA(r.name)}</h3><span class="mono">resolver ${short(r.resolver)}</span></div></div>
     <dl>${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl>
@@ -142,6 +144,18 @@ async function loadIds() {
   try {
     const res = await window.FourEyesENS.lookup(cards.map((c) => c.dataset.ens), CFG.treasury);
     cards.forEach((c) => (res[c.dataset.ens]?.error ? (c.querySelector(".mono").textContent = "could not resolve right now") : idCard(c, res[c.dataset.ens])));
+    await Promise.all(cards.map(async (c) => {
+      const r = res[c.dataset.ens];
+      if (!r || r.error) return;
+      const label = c.dataset.ens.split(".")[0];
+      const d = await window.FourEyesENS.deepCheck(c.dataset.ens, `agents/${label}.json`, r.address);
+      const e8 = c.querySelector("[data-erc8004]"), e28 = c.querySelector("[data-ensip28]");
+      if (d.erc8004) {
+        e8.innerHTML = `agent #${escA(d.erc8004.agentId)} · wallet ${short(d.erc8004.wallet)} ${d.erc8004.walletMatches ? '<span class="tag go">= this key ✓</span>' : '<span class="tag no">different key</span>'} ${d.ensip25 ? '<span class="tag go">ENSIP-25 link ✓</span>' : '<span class="tag no">no ENSIP-25 link</span>'}`;
+      } else e8.textContent = "could not check right now";
+      const chains = { 296: "Hedera", 11155111: "Sepolia" };
+      e28.innerHTML = Object.entries(d.ensip28).map(([ch, v]) => `${chains[ch]} ${v.valid ? '<span class="tag go">consent ✓</span>' : '<span class="tag no">no valid consent</span>'}`).join(" ") || "none";
+    }));
   } catch {
     cards.forEach((c) => (c.querySelector(".mono").textContent = "could not resolve right now"));
   }

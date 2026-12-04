@@ -1,0 +1,28 @@
+{
+  "type": "https://eips.ethereum.org/EIPS/eip-8004#registration-v1",
+  "name": "Four Eyes trader",
+  "description": "Proposes trades for a Hedera treasury with a 2-of-3 key. Signs as key 1. Cannot move funds alone: every trade needs the risk agent's or the owner's signature.",
+  "image": "https://foureyes.cls9.com/eyes.svg",
+  "services": [
+    {
+      "name": "ENS",
+      "endpoint": "trader.foureyes.eth",
+      "version": "v1"
+    },
+    {
+      "name": "web",
+      "endpoint": "https://foureyes.cls9.com/app"
+    }
+  ],
+  "x402Support": false,
+  "active": true,
+  "registrations": [
+    {
+      "agentId": 252,
+      "agentRegistry": "eip155:296:0x8004A818BFB912233c491871b3d84c89A494BD9e"
+    }
+  ],
+  "supportedTrust": [
+    "reputation"
+  ]
+}

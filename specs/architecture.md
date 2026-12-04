@@ -128,3 +128,16 @@ Treasury 0.0.11716263, 2-of-3 key. `node scripts/day1-keys.mjs`:
 - Judge headline box (local app only): custom headline, optional hidden line, optional simulated "trader fell for
   it". In-memory only; custom runs are excluded from the public export.
 - Wording fixed: the ENS names are held by the deployer wallet (human side), not by the owner key.
+
+## On-chain agent identity (2026-12-04) — `node scripts/setup-identity.mjs`
+- ERC-8004 IdentityRegistry on Hedera testnet (0x8004A818BFB912233c491871b3d84c89A494BD9e): trader = agent #252,
+  risk = agent #253, owned by the operator account (human side). setAgentWallet binds each agent's wallet to its own
+  key (EIP-712 signed by the agent key). Registration files: https://foureyes.cls9.com/agents/{trader,risk}.json, plus
+  /.well-known/agent-registration.json for domain verification.
+- ENSIP-25: agent-registration[<ERC-7930 of the registry on chain 296>][<agentId>] = "1" on each agent name.
+- ENSIP-28: each agent name lists its own account on Hedera testnet (296) and Sepolia, with the account's EIP-712
+  consent signature (typehash and domain separator checked against the spec). All four verify.
+- ENSIP-11 + ENSIP-31 on foureyes.eth: the treasury's EVM address for Hedera testnet (coin type 0x80000128) and a
+  payment preference for HBAR and USDC (0.0.5449) on Hedera testnet.
+- One key per agent is: its ENS address, its ERC-8004 wallet, its ENSIP-28 account, and a key on the treasury.
+  The landing page checks the whole chain live in the browser.

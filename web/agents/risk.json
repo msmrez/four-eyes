@@ -1,0 +1,28 @@
+{
+  "type": "https://eips.ethereum.org/EIPS/eip-8004#registration-v1",
+  "name": "Four Eyes risk agent",
+  "description": "Independent risk verification. Decodes the scheduled transaction on Hedera, runs fixed rules (max 5% per trade, 2% price impact, known sources only), then reviews with Claude Opus. Signs as key 2 of 3, or refuses.",
+  "image": "https://foureyes.cls9.com/eyes.svg",
+  "services": [
+    {
+      "name": "ENS",
+      "endpoint": "risk.foureyes.eth",
+      "version": "v1"
+    },
+    {
+      "name": "web",
+      "endpoint": "https://foureyes.cls9.com/app"
+    }
+  ],
+  "x402Support": false,
+  "active": true,
+  "registrations": [
+    {
+      "agentId": 253,
+      "agentRegistry": "eip155:296:0x8004A818BFB912233c491871b3d84c89A494BD9e"
+    }
+  ],
+  "supportedTrust": [
+    "reputation"
+  ]
+}

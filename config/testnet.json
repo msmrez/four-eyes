@@ -40,5 +40,25 @@
       "resolver": "0xa2a8453Ced8292402e4A76499dFF6135009c540c",
       "registered": true
     }
+  },
+  "identity": {
+    "trader": {
+      "agentId": "252",
+      "agentURI": "https://foureyes.cls9.com/agents/trader.json",
+      "registerTx": "0x07af03fc8662ff5a30301e2ac95c9e3d208324c58b59dee7cafc5bf45d2f75da",
+      "walletTx": "0x10725a8b757b84d5c1815f2c9fb6a2e855c4db9f66b1a4cb9837e53c0a0eda9c"
+    },
+    "risk": {
+      "agentId": "253",
+      "agentURI": "https://foureyes.cls9.com/agents/risk.json",
+      "registerTx": "0x43bf910b7d0ef56b3ef5bef0963ffb8b63c57970430a1ac50a4b7b29bedaef6b",
+      "walletTx": "0xaa25904b19bdcacea17536029066e18c751d2463b8d2d77a1a529173ce020636"
+    },
+    "ensDone": true,
+    "registry7930": "0x00010000020128148004a818bfb912233c491871b3d84c89a494bd9e",
+    "treasuryEvm": "0x0000000000000000000000000000000000b2c6a7",
+    "hederaCoinType": 2147483944,
+    "paymentPreference": "0x000100000201280000010000020128140000000000000000000000000000000000001549",
+    "consentExpiresAt": "1811949026"
   }
 }

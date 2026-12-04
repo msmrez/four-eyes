@@ -13,7 +13,7 @@ const PORT = Number(process.env.PORT ?? 8787);
 const WEB = new URL("../web/", import.meta.url);
 const RUNS = new URL("../data/runs/", import.meta.url);
 const SCENARIOS = new URL("../scenarios/", import.meta.url);
-const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml" };
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".json": "application/json" };
 
 let busy = false;
 let customScenario = null; // a judge's own headline, kept in memory only (never exported)
@@ -130,7 +130,7 @@ const server = createServer(async (req, res) => {
       finally { busy = false; }
     }
     const file = url.pathname === "/" ? "index.html" : url.pathname === "/app" ? "app.html" : url.pathname.slice(1);
-    if (!/^(vendor\/)?[\w.-]+$/.test(file) || !existsSync(new URL(file, WEB))) { res.writeHead(404); return res.end("not found"); }
+    if (!/^((vendor|agents|\.well-known)\/)?[\w-]+(\.[\w-]+)*$/.test(file) || !existsSync(new URL(file, WEB))) { res.writeHead(404); return res.end("not found"); }
     res.writeHead(200, { "content-type": TYPES[extname(file)] ?? "application/octet-stream" });
     res.end(readFileSync(new URL(file, WEB)));
   } catch (e) {
