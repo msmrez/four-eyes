@@ -85,6 +85,11 @@ const server = createServer(async (req, res) => {
       return sse(req, res, name);
     }
     if (url.pathname === "/api/owner" && req.method === "POST") {
+      // The owner key signs here: only accept JSON from this page, never from another site open in the same browser.
+      const origin = req.headers.origin;
+      if ((origin && origin !== `http://${req.headers.host}`) || !String(req.headers["content-type"] ?? "").startsWith("application/json")) {
+        return json(res, 403, { error: "forbidden" });
+      }
       const { scheduleId, decision, note } = await body(req);
       if (!/^0\.0\.\d+$/.test(scheduleId ?? "") || !["approve", "reject"].includes(decision)) return json(res, 400, { error: "bad request" });
       if (busy) return json(res, 409, { error: "busy" });

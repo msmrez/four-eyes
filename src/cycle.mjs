@@ -8,7 +8,7 @@ import { readConfig } from "./lib/config.mjs";
 import { logEvent } from "./lib/audit.mjs";
 import { snapshot, priceImpact } from "./market.mjs";
 import { checkRules, policy } from "./policy.mjs";
-import { proposeSwap, inspectSchedule, matchesProposal, coSign, executionResult } from "./chain.mjs";
+import { proposeSwap, inspectSchedule, matchesProposal, coSign, executionResult, cancelSchedule } from "./chain.mjs";
 import { traderDecide } from "./agents/trader.mjs";
 import { riskReview } from "./agents/risk.mjs";
 import { postStatus } from "./ens/status.mjs";
@@ -23,7 +23,7 @@ export function setup() {
   const { client } = operatorClient();
   client.setMaxAttempts(30);
   const k = loadEnvFile("agents.env");
-  return { client, cfg: readConfig(), keys: { trader: parseKey(k.TRADER_KEY), risk: parseKey(k.RISK_KEY), owner: parseKey(k.OWNER_KEY) } };
+  return { client, cfg: readConfig(), keys: { trader: parseKey(k.TRADER_KEY), risk: parseKey(k.RISK_KEY), owner: parseKey(k.OWNER_KEY), cancel: parseKey(k.CANCEL_KEY) } };
 }
 
 export async function runCycle(scenarioName, { log = console.log, emit = () => {} } = {}) {
@@ -73,7 +73,7 @@ export async function runCycle(scenarioName, { log = console.log, emit = () => {
       amount_hbar: Number(proposal.amountTinybar) / 1e8, news_ids: proposal.newsIds, reasoning: proposal.reasoning,
     });
     const scheduleId = await proposeSwap({
-      client, cfg, symbol: proposal.token, amountTinybar: proposal.amountTinybar, minOut, traderKey: keys.trader,
+      client, cfg, symbol: proposal.token, amountTinybar: proposal.amountTinybar, minOut, traderKey: keys.trader, cancelKey: keys.cancel,
       memo: `four-eyes: buy ${proposal.token} ${proposal.percentOfTreasury}%`,
       // A compromised trader can put a different transaction on-chain than the one it describes.
       recipient: proposal.simulatedCompromise ? proposal.tamperRecipient : undefined,
@@ -128,8 +128,10 @@ export async function ownerDecide(scheduleId, decision, note = "") {
     const record = loadRun(scheduleId) ?? { scheduleId, events: [] };
     const audit = (type, data) => logEvent(client, cfg.auditTopic, "owner", keys.owner, { type, schedule_id: scheduleId, ...data });
     if (decision === "reject") {
-      await audit("owner_decision", { decision: "reject", note });
-      record.owner = { decision: "reject", note, at: new Date().toISOString() };
+      // Reject = delete the pending schedule now, so it can never run (not just let it expire).
+      const status = await cancelSchedule(client, scheduleId, keys.cancel).catch((e) => `not deleted: ${e.status?.toString() ?? e.message}`);
+      await audit("owner_decision", { decision: "reject", schedule_deleted: status === "SUCCESS", note });
+      record.owner = { decision: "reject", deleted: status === "SUCCESS", note, at: new Date().toISOString() };
       return finish(record, "rejected_by_owner");
     }
     await audit("owner_decision", { decision: "approve", note });

@@ -193,7 +193,7 @@ function renderHedera() {
   let status;
   if (ran) status = `<div class="status go">Swap ran on SaucerSwap</div>`;
   else if (v.outcome === "awaiting_owner") status = `<div class="status wait">Waiting: only the owner can overrule</div>`;
-  else if (v.outcome === "rejected_by_owner") status = `<div class="status no">Owner rejected. It expires unsigned.</div>`;
+  else if (v.outcome === "rejected_by_owner") status = `<div class="status no">${v.owner?.deleted ? "Owner rejected. Deleted on Hedera." : "Owner rejected. It expires unsigned."}</div>`;
   else if (v.executed && !ran) status = `<div class="status no">Execution failed: ${esc(v.executed.result)}</div>`;
   else status = `<div class="status wait">Waiting for the risk agent</div>`;
   $("hedera").innerHTML = head + `
@@ -240,7 +240,7 @@ function renderOwner() {
   box.hidden = false;
   box.innerHTML = `<div><h3>The owner decides</h3>
     <p>The risk agent refused. The trade waits on Hedera with 1 of 2 signatures until ${new Date(pending.expiresAt).toLocaleTimeString()}.
-    Approve signs with the owner key (trader + owner = 2 of 3). Reject leaves it to expire.</p></div>
+    Approve signs with the owner key (trader + owner = 2 of 3). Reject deletes it on Hedera right away.</p></div>
     <div class="btns"><button class="rej" data-d="reject">Reject</button><button class="app" data-d="approve">Approve anyway</button></div>`;
   box.querySelectorAll("button").forEach((b) => (b.onclick = () => ownerDecide(v.scheduled.scheduleId, b.dataset.d, box)));
 }

@@ -2,7 +2,7 @@
 // on-chain, and a second key holder completes it.
 import {
   AccountId, Hbar, HbarUnit, TokenId, ContractExecuteTransaction, ScheduleCreateTransaction,
-  ScheduleSignTransaction, ScheduleInfoQuery, ScheduleId,
+  ScheduleSignTransaction, ScheduleInfoQuery, ScheduleId, ScheduleDeleteTransaction,
 } from "@hashgraph/sdk";
 import { TESTNET, encodePath, swapHbarForTokenCalldata, routerIface, accountEvm } from "./lib/saucerswap.mjs";
 import { MIRROR } from "./lib/audit.mjs";
@@ -15,7 +15,9 @@ export function pathFor(cfg, symbol) {
 }
 
 // Trader: create the scheduled swap with the treasury as payer, signed by the trader key.
-export async function proposeSwap({ client, cfg, symbol, amountTinybar, minOut, traderKey, memo, recipient }) {
+// cancelKey: the schedule's admin key. It must sign the create (Hedera rule), and it can delete a pending proposal.
+// It is NOT one of the treasury's keys, so its signature never counts toward the 2-of-3 and it can never move funds.
+export async function proposeSwap({ client, cfg, symbol, amountTinybar, minOut, traderKey, cancelKey, memo, recipient }) {
   const data = swapHbarForTokenCalldata({
     path: pathFor(cfg, symbol), recipient: recipient ?? accountEvm(cfg.treasury), amountIn: amountTinybar, amountOutMinimum: minOut,
     deadlineSec: 3600,
@@ -29,8 +31,10 @@ export async function proposeSwap({ client, cfg, symbol, amountTinybar, minOut, 
     .setScheduledTransaction(swap)
     .setPayerAccountId(AccountId.fromString(cfg.treasury))
     .setScheduleMemo(memo.slice(0, 100))
+    .setAdminKey(cancelKey.publicKey)
     .freezeWith(client);
   await tx.sign(traderKey);
+  await tx.sign(cancelKey);
   const rx = await (await tx.execute(client)).getReceipt(client);
   return rx.scheduleId.toString();
 }
@@ -102,4 +106,11 @@ export async function executionResult(scheduleId) {
     await new Promise((r) => setTimeout(r, 2000));
   }
   return { result: "UNKNOWN" };
+}
+
+// Owner: delete a pending proposal right away (emergency stop). Signed by the cancel key.
+export async function cancelSchedule(client, scheduleId, cancelKey) {
+  const tx = await new ScheduleDeleteTransaction().setScheduleId(ScheduleId.fromString(scheduleId)).freezeWith(client);
+  await tx.sign(cancelKey);
+  return (await (await tx.execute(client)).getReceipt(client)).status.toString();
 }

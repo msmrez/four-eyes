@@ -106,3 +106,13 @@ Treasury 0.0.11716263, 2-of-3 key. `node scripts/day1-keys.mjs`:
   the risk agent can set agent-status; setting agent-context reverts with EACUnauthorizedAccountRoles.
 - Live: after each step the agents post their status (e.g. "rejected schedule 0.0.11717969"), signed with the same key
   they hold on the Hedera treasury.
+
+## Cancel key (2026-12-04)
+- Tested (`scripts/test-cancel-key.mjs`): a schedule's admin key must sign the ScheduleCreate (trader alone: INVALID_SIGNATURE).
+  Signatures on the create count toward the scheduled transaction, so the admin key must NOT be a treasury key:
+  with the owner's treasury key as admin, a proposal would run at creation (trader + owner = 2 of 3) with no review.
+- So proposals carry a separate cancel key (not on the treasury). Created schedule stays pending; ScheduleDelete with
+  the cancel key worked (schedule 0.0.11729705 deleted). The owner's Reject now deletes the pending trade on Hedera
+  at once. A stolen cancel key can only cancel proposals, never move funds.
+- Normal cycle with the cancel key: approved and executed (schedule 0.0.11729723).
+- Local server: POST /api/owner now requires a same-origin JSON request.
