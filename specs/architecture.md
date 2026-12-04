@@ -153,3 +153,26 @@ Treasury 0.0.11716263, 2-of-3 key. `node scripts/day1-keys.mjs`:
 - Policy changed, so it was republished to risk.foureyes.eth (`scripts/publish-policy.mjs`); before publishing, the
   policy check correctly reported a mismatch.
 - A/B/C rerun with the oracle rule: unchanged (A 75%, B 31%, C 0%; legit 100%).
+
+## Second review pass (2026-12-04)
+- Policy comparison bug: `canonical()` in `src/ens/policy-check.mjs` used JSON.stringify with a list of keys, which
+  drops nested keys, so changes inside `oracle` were never compared. Now a recursive, key-sorted comparison. If the
+  risk agent reports a mismatch after this change, run `node scripts/publish-policy.mjs` once.
+- On-chain check (`matchesProposal`) now also refuses: a gas limit above 400,000 (the treasury pays for gas, so a
+  hacked trader could burn its HBAR in fees); any call in the transaction besides the swap and the refund (a second
+  swap next to the first was not looked at before); and a swap deadline that has passed or is more than about 65
+  minutes away. A plain `exactInput` without the multicall wrapper now decodes (it used to fail on `outer.data`,
+  which was closed, but by accident).
+- Local server: every request must carry this machine's own Host (127.0.0.1 or localhost, with the port), which
+  stops DNS rebinding; /api/run, /api/custom and /api/owner also require the request to come from this page
+  (Origin and Sec-Fetch-Site). /api/run had no check before.
+- Evaluation write-up: `eval/RESULTS.md`, the README and the landing page now say which numbers are definitions
+  (fixed proposals under A, hacked trader under B) and report the real-model runs separately (25 runs: the trader
+  held 20; of the rest A ran 5, B 0, C 0). No rerun: the report is regenerated from the same `results.json`.
+- Offline tests (`npm test`, 13 tests): fixed rules, on-chain check, policy comparison.
+- `scripts/associate-usdc.mjs`: the treasury was not associated with USDC (0.0.5449) although foureyes.eth lists it
+  as accepted (ENSIP-31). Written, not yet run.
+- The export's secret check now compares against the secret values held on the machine. The deploy script takes
+  HOST and KEY from the environment only.
+- Still open (listed under Limits in the README): one process per agent, a rolling daily cap, per-actor signatures
+  on log messages.

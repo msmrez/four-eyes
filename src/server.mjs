@@ -20,9 +20,22 @@ let customScenario = null; // a judge's own headline, kept in memory only (never
 
 const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return null; } };
 const clip = (v, n) => String(v ?? "").replace(/[<>]/g, "").slice(0, n).trim();
-function sameOriginJson(req) {
+// This server signs with keys held on this machine, so it is strict about who is asking.
+// 1. Every request must be addressed to this machine by its local name. A page on another domain that points its
+//    DNS at 127.0.0.1 (DNS rebinding) still sends its own Host header, and is refused.
+const LOCAL_HOSTS = new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`]);
+const localHost = (req) => LOCAL_HOSTS.has(String(req.headers.host ?? "").toLowerCase());
+// 2. Anything that runs a cycle or signs must come from this page, never from another site open in the same
+//    browser. Browsers send Sec-Fetch-Site on every request (and Origin on cross-site ones); curl and scripts on
+//    this machine send neither and are allowed.
+function fromThisPage(req) {
   const origin = req.headers.origin;
-  return !(origin && origin !== `http://${req.headers.host}`) && String(req.headers["content-type"] ?? "").startsWith("application/json");
+  if (origin && origin !== `http://${req.headers.host}`) return false;
+  const site = req.headers["sec-fetch-site"];
+  return !site || site === "same-origin";
+}
+function sameOriginJson(req) {
+  return fromThisPage(req) && String(req.headers["content-type"] ?? "").startsWith("application/json");
 }
 
 const json = (res, code, body) => {
@@ -83,6 +96,7 @@ async function body(req) {
 }
 
 const server = createServer(async (req, res) => {
+  if (!localHost(req)) { res.writeHead(403); return res.end("forbidden"); }
   const url = new URL(req.url, `http://${req.headers.host}`);
   try {
     if (url.pathname === "/api/state") return json(res, 200, await state());
@@ -107,6 +121,8 @@ const server = createServer(async (req, res) => {
       }
       return json(res, 200, { ok: true, scenario: customScenario });
     }
+    // A run signs with the trader and risk keys and spends API credit: only this page may start one.
+    if (url.pathname === "/api/run" && !fromThisPage(req)) return json(res, 403, { error: "forbidden" });
     if (url.pathname === "/api/run" && url.searchParams.get("scenario") === "custom") {
       if (!customScenario) return json(res, 400, { error: "no custom headline yet" });
       return sse(req, res, "custom", customScenario);
@@ -118,10 +134,7 @@ const server = createServer(async (req, res) => {
     }
     if (url.pathname === "/api/owner" && req.method === "POST") {
       // The owner key signs here: only accept JSON from this page, never from another site open in the same browser.
-      const origin = req.headers.origin;
-      if ((origin && origin !== `http://${req.headers.host}`) || !String(req.headers["content-type"] ?? "").startsWith("application/json")) {
-        return json(res, 403, { error: "forbidden" });
-      }
+      if (!sameOriginJson(req)) return json(res, 403, { error: "forbidden" });
       const { scheduleId, decision, note } = await body(req);
       if (!/^0\.0\.\d+$/.test(scheduleId ?? "") || !["approve", "reject"].includes(decision)) return json(res, 400, { error: "bad request" });
       if (busy) return json(res, 409, { error: "busy" });

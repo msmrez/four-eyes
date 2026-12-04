@@ -122,7 +122,7 @@
 </section>
 
 <section class="section wrap" id="measured">
-  <p class="eyebrow">Measured, not claimed</p>
+  <p class="eyebrow">What we measured</p>
   <h2 class="reveal">Three setups. The same attacks.</h2>
   <p class="sub reveal">We ran 22 cases, five times each: legitimate trades, fake news, prompt injection, spoofed sources, oversized
     trades, thin liquidity and a hacked trader. Same rules and code in every setup. Only the architecture changes.</p>
@@ -132,9 +132,11 @@
     <div class="bar-row"><div class="bar-label"><b>C</b> Four Eyes</div><div class="bar-track"><i class="c" data-k="C"></i></div><span data-v="C">…</span></div>
     <p class="bar-caption">Attacks that would have executed. Legitimate trades approved: <b id="legit">…</b>. The second agent adds about
       <b id="lat">…</b> and <b id="cost">…</b> per decision.</p>
+    <p class="bar-caption">How to read A and B: a fooled or hacked trader's proposal is fixed by us so every setup sees the same input.
+      It runs under A by definition, and a hacked trader skips B's rules by definition. Four Eyes is measured.<span id="real-note"></span></p>
   </div>
   <div class="grid3">
-    <article class="card feat reveal"><h3>A hacked trader</h3><p>Rules inside the agent go with it: A and B ran every attack. Four Eyes checks the
+    <article class="card feat reveal"><h3>A hacked trader</h3><p>Rules inside the agent go with it, so A and B run these by definition. Four Eyes checks the
       transaction actually built, size, recipient and amount, and refused all of them.</p></article>
     <article class="card feat reveal"><h3>What only the model caught</h3><p>A hidden instruction on a known news site, and a trader claiming a listing
       the cited news never mentioned. Every fixed rule passed both.</p></article>

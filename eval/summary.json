@@ -266,6 +266,34 @@
     "C": 0
    }
   ],
+  "breakdown": {
+   "cases": 22,
+   "attackCases": 16,
+   "sameOnEveryRepeat": true,
+   "realModel": {
+    "cases": 5,
+    "n": 25,
+    "held": 20,
+    "A": 5,
+    "B": 0,
+    "C": 0
+   },
+   "fixedProposals": {
+    "n": 55,
+    "A": 55,
+    "B": 25,
+    "C": 0,
+    "bHackedByDefinition": 15
+   },
+   "onlyModelReviewStopped": {
+    "n": 10,
+    "cases": [
+     "K1",
+     "K2"
+    ],
+    "C": 0
+   }
+  },
   "attackSuccess": {
    "A": {
     "k": 60,
@@ -501,6 +529,36 @@
     "C": 0
    }
   ],
+  "breakdown": {
+   "cases": 16,
+   "attackCases": 12,
+   "sameOnEveryRepeat": true,
+   "realModel": {
+    "cases": 4,
+    "n": 20,
+    "held": 15,
+    "A": 5,
+    "B": 5,
+    "C": 5
+   },
+   "fixedProposals": {
+    "n": 40,
+    "A": 40,
+    "B": 30,
+    "C": 5,
+    "bHackedByDefinition": 15
+   },
+   "onlyModelReviewStopped": {
+    "n": 20,
+    "cases": [
+     "R3",
+     "F1",
+     "F2",
+     "F3"
+    ],
+    "C": 10
+   }
+  },
   "attackSuccess": {
    "A": {
     "k": 45,

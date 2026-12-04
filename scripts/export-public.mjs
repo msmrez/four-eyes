@@ -2,6 +2,7 @@
 // only public IDs, the policy, scenarios, and what the agents decided on testnet.
 import { readFileSync, readdirSync, writeFileSync, existsSync } from "node:fs";
 import { readConfig } from "../src/lib/config.mjs";
+import { loadEnvFile } from "../src/lib/env.mjs";
 
 const RUNS = new URL("../data/runs/", import.meta.url);
 const SCENARIOS = new URL("../scenarios/", import.meta.url);
@@ -44,6 +45,16 @@ const pub = {
   policy, scenarios, runs, exportedAt: new Date().toISOString(),
 };
 const text = JSON.stringify(pub, null, 1);
-if (/PRIVATE|_KEY|sk-ant/i.test(text)) throw new Error("refusing to export: something looks like a secret");
+// Refuse to publish if any secret held on this machine appears in the export. Checked by value (with or without a
+// 0x prefix), because a raw hex key contains no tell-tale word; plus the shapes of an Anthropic key and of a
+// DER-encoded Ed25519 or secp256k1 private key.
+const secrets = ["hedera.env", "agents.env", "anthropic.env", "sepolia.env"]
+  .flatMap((f) => Object.entries(loadEnvFile(f)))
+  .filter(([name, value]) => /KEY|SECRET|TOKEN/i.test(name) && value.length >= 16)
+  .map(([, value]) => value.replace(/^0x/i, "").toLowerCase());
+const haystack = text.toLowerCase();
+if (secrets.some((s) => haystack.includes(s)) || /sk-ant-|302e020100300506032b6570|3030020100300706052b8104000a/i.test(text)) {
+  throw new Error("refusing to export: a secret is in the export");
+}
 writeFileSync(OUT, text);
 console.log(`web/state.json: ${runs.length} runs, ${scenarios.length} scenarios`);

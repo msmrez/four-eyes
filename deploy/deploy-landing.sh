@@ -1,9 +1,12 @@
 #!/bin/sh
 # Copy the landing page and the read-only app (with exported runs) to the server. No keys, no backend.
+# Usage: HOST=deploy@your-server KEY=~/.ssh/your_key deploy/deploy-landing.sh
+# No defaults on purpose: the server address and the key path do not belong in the repo. Use a non-root user that
+# can write to $DIR.
 set -e
-KEY=${KEY:-$HOME/Desktop/privatekey.pem}
-HOST=${HOST:-root@45.136.5.210}
-DIR=/var/www/foureyes.cls9.com
+: "${HOST:?Set HOST to user@server (a non-root deploy user is best)}"
+: "${KEY:?Set KEY to the path of the SSH private key for that user}"
+DIR=${DIR:-/var/www/foureyes.cls9.com}
 cd "$(dirname "$0")/.."
 node scripts/export-public.mjs
 cp eval/summary.json web/eval-summary.json

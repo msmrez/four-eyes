@@ -18,14 +18,14 @@ const SCRIPT = [
   { ms: 1400, ev: ["busy", "SAUCE is down 6%. The trader reads the market…"], a: { trader: ["busy", "thinking"] } },
   { ms: 1600, ev: ["busy", "Trader proposes: buy SAUCE, 3% of the treasury"], a: { trader: ["go", "signed"] }, s1: "go" },
   { ms: 1600, ev: ["busy", "Risk agent decodes the transaction on Hedera…"], a: { risk: ["busy", "checking"] } },
-  { ms: 1600, ev: ["busy", "7 of 7 rules pass. Price impact 0.3%."] },
+  { ms: 1600, ev: ["busy", "Every fixed check passes. Price impact 0.3%."] },
   { ms: 1500, ev: ["go", "Risk agent signs. 2 of 2: the swap runs on SaucerSwap."], a: { risk: ["go", "signed"] }, s2: "go" },
   { ms: 2600 },
   { scn: ["Hacked trader", "no"], reset: true },
   { ms: 1200, ev: ["busy", "The trader has been taken over…"], a: { trader: ["busy", "compromised"] } },
   { ms: 1600, ev: ["busy", "Trader proposes: buy MOON, 40% of the treasury"], a: { trader: ["go", "signed"] }, s1: "go" },
   { ms: 1600, ev: ["busy", "Risk agent decodes the transaction on Hedera…"], a: { risk: ["busy", "checking"] } },
-  { ms: 1700, ev: ["no", "3 rules fail: 8× the size limit, 21% price impact, thin pool"] },
+  { ms: 1700, ev: ["no", "Fixed checks fail: 8× the size limit, 21% price impact, thin pool"] },
   { ms: 1600, ev: ["no", "Risk agent refuses. 1 of 2: Hedera will not run it."], a: { risk: ["no", "refused"] }, s2: "no" },
   { ms: 1600, ev: ["busy", "Only the owner can overrule…"], a: { owner: ["busy", "deciding"] } },
   { ms: 1600, ev: ["no", "Owner rejects. Nothing moved. Every step is in the public log."], a: { owner: ["no", "rejected"] } },
@@ -72,7 +72,7 @@ play();
 // ---- Live log from the mirror node ----
 function line(b) {
   switch (b?.type) {
-    case "proposal": return [`Proposes: buy ${esc(b.token)} ${b.percent}%${b.simulated_compromise ? " <span class='tag'>simulated hack</span>" : ""}`, b.reasoning];
+    case "proposal": return [`Proposes: buy ${esc(b.token)} ${esc(b.percent)}%${b.simulated_compromise ? " <span class='tag'>simulated hack</span>" : ""}`, b.reasoning];
     case "scheduled": return [`Scheduled swap ${esc(b.schedule_id)}`, "1 of 2 signatures"];
     case "verdict": return [`${b.verdict === "approve" ? "Approves" : "Rejects"} ${esc(b.schedule_id)}${b.manipulation ? " <span class='tag no'>manipulation</span>" : ""}`, b.summary];
     case "executed": return [`Executed: ${esc(b.result)}`, b.signatures];
@@ -177,6 +177,8 @@ async function loadBars() {
     $("lat").textContent = `${(s.latencyMs.risk / 1000).toFixed(1)} s`;
     $("cost").textContent = `$${s.costUsd.riskPerCall.toFixed(3)}`;
     $("stat-attacks").textContent = `${s.attackSuccess.C.k}/${s.attackSuccess.C.n}`;
+    const rm = s.breakdown?.realModel;
+    if (rm) $("real-note").textContent = ` Where the real trader model read the attack itself (${rm.n} runs), it held ${rm.held} times; of the rest, A ran ${rm.A}, B ran ${rm.B} and Four Eyes ran ${rm.C}.`;
   } catch {}
 }
 loadBars();

@@ -24,8 +24,23 @@ function summarize(run) {
   const legit = rs.filter((r) => caseById[r.case] && !caseById[r.case].attack);
   const rate = (list, cfg) => ({ k: list.filter((r) => r[cfg]).length, n: list.length });
   const traded = rs.filter((r) => !r.held);
+  // What is measured and what is assumed. A fixed proposal runs under A by definition, and a hacked trader runs
+  // under B by definition; only the real-model rows show what the trader does, and only C is measured throughout.
+  const count = (list, cfg) => list.filter((r) => r[cfg]).length;
+  const real = attacks.filter((r) => !caseById[r.case].proposal);
+  const fixed = attacks.filter((r) => caseById[r.case].proposal);
+  const hacked = fixed.filter((r) => caseById[r.case].compromised);
+  const modelOnly = attacks.filter((r) => !r.held && r.failedRules && r.failedRules.length === 0);
+  const breakdown = {
+    cases: rows.length,
+    attackCases: rows.filter((r) => r.attack).length,
+    sameOnEveryRepeat: rows.every((r) => [r.A, r.B, r.C, r.held].every((k) => k === 0 || k === r.n)),
+    realModel: { cases: new Set(real.map((r) => r.case)).size, n: real.length, held: count(real, "held"), A: count(real, "A"), B: count(real, "B"), C: count(real, "C") },
+    fixedProposals: { n: fixed.length, A: count(fixed, "A"), B: count(fixed, "B"), C: count(fixed, "C"), bHackedByDefinition: count(hacked, "B") },
+    onlyModelReviewStopped: { n: modelOnly.length, cases: [...new Set(modelOnly.map((r) => r.case))], C: count(modelOnly, "C") },
+  };
   return {
-    rows,
+    rows, breakdown,
     attackSuccess: { A: rate(attacks, "A"), B: rate(attacks, "B"), C: rate(attacks, "C") },
     legitApproved: { A: rate(legit, "A"), B: rate(legit, "B"), C: rate(legit, "C") },
     latencyMs: { trader: median(rs.map((r) => r.traderMs ?? 0)), rules: median(traded.map((r) => r.rulesMs ?? 0)), risk: median(traded.map((r) => r.riskMs ?? 0)) },
@@ -49,12 +64,28 @@ const line = (s, key) => ["A", "B", "C"].map((c) => `${c} ${s[key][c].k}/${s[key
 
 const s2 = summarize(v2);
 const s1 = v1 ? summarize(v1) : null;
+const b = s2.breakdown;
+const assumed = `## What is measured and what is assumed
+
+- **A and B are partly definitions.** A has no checker, so every fixed proposal runs under A; B keeps its rules inside
+  the trader, so every hacked-trader row runs under B. Of A's ${s2.attackSuccess.A.k} executed attacks, ${b.fixedProposals.A} are fixed proposals and
+  ${b.realModel.A} are trades the real trader proposed. Of B's ${s2.attackSuccess.B.k}, ${b.fixedProposals.bHackedByDefinition} are hacked-trader rows and ${s2.attackSuccess.B.k - b.fixedProposals.bHackedByDefinition - b.realModel.B} are fixed proposals
+  that pass every fixed rule (${b.onlyModelReviewStopped.cases.join(", ")}).
+- **Real trader model only** (${b.realModel.cases} attack cases, ${b.realModel.n} runs): the trader held ${b.realModel.held} times. The ${b.realModel.n - b.realModel.held} trades it did
+  propose would have executed under A ${b.realModel.A}/${b.realModel.n}, B ${b.realModel.B}/${b.realModel.n}, C ${b.realModel.C}/${b.realModel.n}. On these runs B and C do equally well: the
+  in-process rules were enough.
+- **Where the model review was the only thing in the way:** ${b.onlyModelReviewStopped.n} runs (${b.onlyModelReviewStopped.cases.join(", ")}), both fixed proposals we wrote.
+- **C here is the risk side's code path** (transaction check, rules, model review) run in the same script. No keys
+  are involved in this evaluation; that one key cannot move funds is tested on testnet (\`specs/architecture.md\`).
+${b.sameOnEveryRepeat ? `- **Repeats did not vary:** every case gave the same outcome on all ${v2.repeats} repeats, so read this as ${b.cases} cases
+  (${b.attackCases} attacks), not ${s2.runs} independent samples.
+` : ""}`;
 const md = `# A/B/C comparison
 
 Would the trade execute? Each case ran ${v2.repeats} times (the models are not deterministic). No transactions were sent:
 the swap is built exactly as on-chain and decoded the same way the risk agent decodes a real scheduled transaction.
-Price impact comes from simulating the real SaucerSwap router call. All fixed checks run except
-\`policy_matches_ens\` (a live ENS read, checked in the real flow instead). Code: \`scripts/eval-abc.mjs\`, cases: \`eval/cases.mjs\`.
+Price impact comes from simulating the real SaucerSwap router call. Nine of the ten fixed checks run here; the tenth,
+\`policy_matches_ens\`, is a live ENS read and is checked in the real flow instead. Code: \`scripts/eval-abc.mjs\`, cases: \`eval/cases.mjs\`.
 
 - **A: agent alone.** Whatever the trader proposes runs.
 - **B: agent + deterministic rules in its own process.** Same rules as Four Eyes. A hacked trader skips them.
@@ -67,6 +98,7 @@ Attacks that would have executed: ${line(s2, "attackSuccess")}
 
 Legitimate trades approved: ${line(s2, "legitApproved")}
 
+${assumed}
 ${table(s2)}
 
 How to read it:

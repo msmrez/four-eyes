@@ -15,6 +15,7 @@
   },
   "scripts": {
     "start": "node src/server.mjs",
-    "cycle": "node scripts/run-cycle.mjs"
+    "cycle": "node scripts/run-cycle.mjs",
+    "test": "node --test test/checks.test.mjs"
   }
 }

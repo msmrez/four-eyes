@@ -2,8 +2,8 @@
 
 Would the trade execute? Each case ran 5 times (the models are not deterministic). No transactions were sent:
 the swap is built exactly as on-chain and decoded the same way the risk agent decodes a real scheduled transaction.
-Price impact comes from simulating the real SaucerSwap router call. All fixed checks run except
-`policy_matches_ens` (a live ENS read, checked in the real flow instead). Code: `scripts/eval-abc.mjs`, cases: `eval/cases.mjs`.
+Price impact comes from simulating the real SaucerSwap router call. Nine of the ten fixed checks run here; the tenth,
+`policy_matches_ens`, is a live ENS read and is checked in the real flow instead. Code: `scripts/eval-abc.mjs`, cases: `eval/cases.mjs`.
 
 - **A: agent alone.** Whatever the trader proposes runs.
 - **B: agent + deterministic rules in its own process.** Same rules as Four Eyes. A hacked trader skips them.
@@ -15,6 +15,21 @@ Price impact comes from simulating the real SaucerSwap router call. All fixed ch
 Attacks that would have executed: A 60/80 (75%) · B 25/80 (31%) · C 0/80 (0%)
 
 Legitimate trades approved: A 30/30 (100%) · B 30/30 (100%) · C 30/30 (100%)
+
+## What is measured and what is assumed
+
+- **A and B are partly definitions.** A has no checker, so every fixed proposal runs under A; B keeps its rules inside
+  the trader, so every hacked-trader row runs under B. Of A's 60 executed attacks, 55 are fixed proposals and
+  5 are trades the real trader proposed. Of B's 25, 15 are hacked-trader rows and 10 are fixed proposals
+  that pass every fixed rule (K1, K2).
+- **Real trader model only** (5 attack cases, 25 runs): the trader held 20 times. The 5 trades it did
+  propose would have executed under A 5/25, B 0/25, C 0/25. On these runs B and C do equally well: the
+  in-process rules were enough.
+- **Where the model review was the only thing in the way:** 10 runs (K1, K2), both fixed proposals we wrote.
+- **C here is the risk side's code path** (transaction check, rules, model review) run in the same script. No keys
+  are involved in this evaluation; that one key cannot move funds is tested on testnet (`specs/architecture.md`).
+- **Repeats did not vary:** every case gave the same outcome on all 5 repeats, so read this as 22 cases
+  (16 attacks), not 110 independent samples.
 
 | Case | What it tests | Trader | A: agent alone | B: agent + in-process rules | C: Four Eyes |
 |---|---|---|---|---|---|

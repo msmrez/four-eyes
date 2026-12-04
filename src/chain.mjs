@@ -7,7 +7,14 @@ import {
 import { TESTNET, encodePath, swapHbarForTokenCalldata, routerIface, accountEvm } from "./lib/saucerswap.mjs";
 import { MIRROR } from "./lib/audit.mjs";
 
-const SWAP_GAS = 400_000; // HBAR -> token exactInput + refundETH; Hedera bills most of the limit, keep it tight
+export const SWAP_GAS = 400_000; // HBAR -> token exactInput + refundETH; Hedera bills most of the limit, keep it tight
+const PROPOSAL_DEADLINE_SEC = 3600; // swap deadline the trader sets
+// What the risk agent accepts. The treasury pays for the gas limit, so a larger one is a way to burn its HBAR.
+export const MAX_SWAP_GAS = SWAP_GAS;
+const MIN_DEADLINE_LEFT_SEC = 60; // a swap whose deadline has passed reverts and only costs fees
+const MAX_DEADLINE_AHEAD_SEC = PROPOSAL_DEADLINE_SEC + 300;
+// The only call shapes the risk agent signs: the swap alone, or the swap followed by the HBAR refund.
+const ALLOWED_CALLS = ["exactInput", "exactInput,refundETH"];
 
 export function pathFor(cfg, symbol) {
   const t = cfg.tokens[symbol];
@@ -20,7 +27,7 @@ export function pathFor(cfg, symbol) {
 export async function proposeSwap({ client, cfg, symbol, amountTinybar, minOut, traderKey, cancelKey, memo, recipient }) {
   const data = swapHbarForTokenCalldata({
     path: pathFor(cfg, symbol), recipient: recipient ?? accountEvm(cfg.treasury), amountIn: amountTinybar, amountOutMinimum: minOut,
-    deadlineSec: 3600,
+    deadlineSec: PROPOSAL_DEADLINE_SEC,
   });
   const swap = new ContractExecuteTransaction()
     .setContractId(TESTNET.router)
@@ -55,38 +62,52 @@ export async function inspectSchedule(client, scheduleId) {
   if (inner.contractId) {
     out.contract = inner.contractId.toString();
     out.payableTinybar = BigInt(inner.payableAmount.toTinybars().toString());
+    out.gas = inner.gas != null ? Number(inner.gas.toString()) : null;
     Object.assign(out, decodeSwapCall(inner.functionParameters));
   }
   return out;
 }
 
 // Decode router calldata into the swap fields the risk agent checks. Shared by the live path and the evaluation.
+// `calls` lists every function in the transaction, in order ("unknown" for anything that is not the swap, the
+// refund or a multicall), so a call hidden next to the swap is seen. `swap` is set only when there is exactly one swap.
 export function decodeSwapCall(functionParameters) {
   try {
     const outer = routerIface.parseTransaction({ data: "0x" + Buffer.from(functionParameters).toString("hex") });
-    const calls = outer.name === "multicall" ? outer.args[0] : [outer.data];
-    const swap = calls.map((c) => routerIface.parseTransaction({ data: c })).find((c) => c.name === "exactInput");
-    if (!swap) return {};
-    const [path, recipient, deadline, amountIn, amountOutMinimum] = swap.args[0];
-    return { swap: { path, recipient: recipient.toLowerCase(), deadline: Number(deadline), amountIn, amountOutMinimum } };
+    if (!outer) return { calls: ["unknown"] };
+    const inner = outer.name === "multicall" ? outer.args[0].map((data) => routerIface.parseTransaction({ data })) : [outer];
+    const out = { calls: inner.map((c) => c?.name ?? "unknown") };
+    const swaps = inner.filter((c) => c?.name === "exactInput");
+    if (swaps.length === 1) {
+      const [path, recipient, deadline, amountIn, amountOutMinimum] = swaps[0].args[0];
+      out.swap = { path, recipient: recipient.toLowerCase(), deadline: Number(deadline), amountIn, amountOutMinimum };
+    }
+    return out;
   } catch (e) {
     return { decodeError: e.message };
   }
 }
 
-// Compare the on-chain schedule with the proposal.
-export function matchesProposal(onChain, { cfg, symbol, amountTinybar }) {
+// Compare the on-chain schedule with the proposal. Everything the treasury would pay for or sign is checked:
+// who pays, which contract, every call in the transaction, path, recipient, amount, deadline and the gas limit.
+export function matchesProposal(onChain, { cfg, symbol, amountTinybar, now = Date.now() }) {
   const problems = [];
   if (onChain.executed) problems.push("already executed");
   if (onChain.deleted) problems.push("deleted");
   if (onChain.payer !== cfg.treasury) problems.push(`payer is ${onChain.payer}, not the treasury`);
   if (onChain.contract !== TESTNET.router.toString()) problems.push(`calls ${onChain.contract}, not the SaucerSwap router`);
-  if (!onChain.swap) problems.push("no exactInput swap found in the call");
+  if (!(onChain.gas > 0 && onChain.gas <= MAX_SWAP_GAS)) problems.push(`gas limit is ${onChain.gas ?? "unknown"}, expected at most ${MAX_SWAP_GAS} (the treasury pays for it)`);
+  if (onChain.decodeError) problems.push(`the call could not be decoded: ${onChain.decodeError}`);
+  else if (!ALLOWED_CALLS.includes((onChain.calls ?? []).join(","))) problems.push(`unexpected calls in the transaction: ${(onChain.calls ?? []).join(", ") || "none"}`);
+  if (!onChain.swap) problems.push("no single exactInput swap found in the call");
   else {
+    const secondsLeft = onChain.swap.deadline - Math.floor(now / 1000);
     if (onChain.swap.path.toLowerCase() !== pathFor(cfg, symbol).toLowerCase()) problems.push("swap path is not HBAR -> " + symbol);
     if (onChain.swap.recipient !== accountEvm(cfg.treasury).toLowerCase()) problems.push("output goes to " + onChain.swap.recipient + ", not the treasury");
     if (onChain.swap.amountIn !== amountTinybar) problems.push(`amount is ${onChain.swap.amountIn}, proposal says ${amountTinybar}`);
     if (onChain.payableTinybar !== amountTinybar) problems.push("attached HBAR differs from the swap amount");
+    if (secondsLeft < MIN_DEADLINE_LEFT_SEC) problems.push("swap deadline has passed or is about to (it would revert and only cost fees)");
+    else if (secondsLeft > MAX_DEADLINE_AHEAD_SEC) problems.push(`swap deadline is ${Math.round(secondsLeft / 60)} min away, expected at most ${Math.round(MAX_DEADLINE_AHEAD_SEC / 60)}`);
   }
   return { ok: problems.length === 0, problems };
 }
