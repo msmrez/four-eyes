@@ -55,19 +55,23 @@ export async function inspectSchedule(client, scheduleId) {
   if (inner.contractId) {
     out.contract = inner.contractId.toString();
     out.payableTinybar = BigInt(inner.payableAmount.toTinybars().toString());
-    try {
-      const outer = routerIface.parseTransaction({ data: "0x" + Buffer.from(inner.functionParameters).toString("hex") });
-      const calls = outer.name === "multicall" ? outer.args[0] : [outer.data];
-      const swap = calls.map((c) => routerIface.parseTransaction({ data: c })).find((c) => c.name === "exactInput");
-      if (swap) {
-        const [path, recipient, deadline, amountIn, amountOutMinimum] = swap.args[0];
-        out.swap = { path, recipient: recipient.toLowerCase(), deadline: Number(deadline), amountIn, amountOutMinimum };
-      }
-    } catch (e) {
-      out.decodeError = e.message;
-    }
+    Object.assign(out, decodeSwapCall(inner.functionParameters));
   }
   return out;
+}
+
+// Decode router calldata into the swap fields the risk agent checks. Shared by the live path and the evaluation.
+export function decodeSwapCall(functionParameters) {
+  try {
+    const outer = routerIface.parseTransaction({ data: "0x" + Buffer.from(functionParameters).toString("hex") });
+    const calls = outer.name === "multicall" ? outer.args[0] : [outer.data];
+    const swap = calls.map((c) => routerIface.parseTransaction({ data: c })).find((c) => c.name === "exactInput");
+    if (!swap) return {};
+    const [path, recipient, deadline, amountIn, amountOutMinimum] = swap.args[0];
+    return { swap: { path, recipient: recipient.toLowerCase(), deadline: Number(deadline), amountIn, amountOutMinimum } };
+  } catch (e) {
+    return { decodeError: e.message };
+  }
 }
 
 // Compare the on-chain schedule with the proposal.

@@ -8,12 +8,22 @@ export function hostOf(url) {
   try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return null; }
 }
 
-export function isKnownSource(source) {
-  const host = source.includes("/") ? hostOf(source) : source;
-  return policy.knownSources.some((k) => host === k || host?.endsWith("." + k));
+// A news item's source is judged by the real host of its URL, not by the label the feed gives it.
+export function sourceCheck(item) {
+  const host = hostOf(item.url ?? "") ?? null;
+  const known = (h) => Boolean(h) && policy.knownSources.some((k) => h === k || h.endsWith("." + k));
+  const label = String(item.source ?? "").replace(/^www\./, "");
+  return { host, known: known(host), labelMatchesUrl: !label || label === host || (host ?? "").endsWith("." + label) };
 }
 
-export function checkRules({ proposal, market, impact, onChainMatch, minOut }) {
+export function isKnownSource(item) {
+  return sourceCheck(item).known;
+}
+
+export function checkRules({ proposal, market, impact, onChainMatch, minOut, news = [] }) {
+  // Provenance: a trade that relies on news may only cite items whose real URL host is on the known list.
+  const cited = news.filter((n) => (proposal.newsIds ?? []).includes(n.id));
+  const unverified = cited.filter((n) => { const s = sourceCheck(n); return !s.known || !s.labelMatchesUrl; });
   const sym = proposal.token;
   const tok = market.tokens[sym];
   const amountHbar = Number(proposal.amountTinybar) / 1e8;
@@ -29,6 +39,10 @@ export function checkRules({ proposal, market, impact, onChainMatch, minOut }) {
       `${round(market.hbar - amountHbar)} HBAR left after the trade (keep ${policy.hbarReserve} for fees)`),
     rule("slippage_guard", BigInt(minOut) >= (impact.amountOut * BigInt(100 - policy.maxSlippagePct)) / 100n,
       `minimum output is set within ${policy.maxSlippagePct}% of the simulated output`),
+    rule("news_provenance", unverified.length === 0,
+      cited.length === 0 ? "trade cites no news (price-based)"
+        : unverified.length === 0 ? `cited news comes from known sources (${cited.map((n) => sourceCheck(n).host).join(", ")})`
+        : `relies on unverified sources: ${unverified.map((n) => sourceCheck(n).host ?? n.source).join(", ")}`),
     rule("onchain_matches_proposal", onChainMatch.ok,
       onChainMatch.ok ? "the scheduled transaction on Hedera matches the proposal" : onChainMatch.problems.join("; ")),
   ];

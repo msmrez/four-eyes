@@ -88,7 +88,7 @@ export async function runCycle(scenarioName, { log = console.log, emit = () => {
     const onChain = await inspectSchedule(client, scheduleId);
     const match = matchesProposal(onChain, { cfg, symbol: proposal.token, amountTinybar: proposal.amountTinybar });
     const impact = await priceImpact(cfg, market, proposal.token, onChain.swap?.amountIn ?? proposal.amountTinybar);
-    const rules = checkRules({ proposal, market, impact, onChainMatch: match, minOut: onChain.swap?.amountOutMinimum ?? 0n });
+    const rules = checkRules({ proposal, market, impact, onChainMatch: match, minOut: onChain.swap?.amountOutMinimum ?? 0n, news: scenario.news });
     record.onChain = onChain;
     record.rules = rules;
     emit("rules", { ...rules, impactPct: impact.impactPct, onChain: { payer: onChain.payer, contract: onChain.contract, recipient: onChain.swap?.recipient } });

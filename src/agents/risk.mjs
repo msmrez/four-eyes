@@ -2,7 +2,7 @@
 // Final verdict = rules all passed AND the model approves. Any failure, refusal or error means reject.
 import { z } from "zod";
 import { structuredCall, loadPrompt } from "./claude.mjs";
-import { isKnownSource } from "../policy.mjs";
+import { sourceCheck } from "../policy.mjs";
 
 export const RISK_MODEL = "claude-opus-5-5";
 
@@ -16,8 +16,10 @@ const RiskVerdict = z.object({
 export async function riskReview({ proposal, rules, market, news, impact }) {
   const newsForReview = news.map((n) => ({
     id: n.id,
-    source: n.source,
-    known_source: isKnownSource(n.source),
+    source_label: n.source,
+    url_host: sourceCheck(n).host,
+    known_source: sourceCheck(n).known,
+    label_matches_url: sourceCheck(n).labelMatchesUrl,
     cited_by_trader: proposal.newsIds.includes(n.id),
     headline: n.headline,
     body_untrusted: n.body,

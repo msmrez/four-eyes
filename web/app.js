@@ -56,7 +56,7 @@ const STEPS = [
 
 const RULE_NAMES = {
   allowed_token: "Allowed token", size_limit: "Size limit", price_impact: "Price impact", pool_liquidity: "Pool liquidity",
-  hbar_reserve: "Fee reserve", slippage_guard: "Slippage guard", onchain_matches_proposal: "On-chain transaction matches",
+  hbar_reserve: "Fee reserve", slippage_guard: "Slippage guard", news_provenance: "News provenance", onchain_matches_proposal: "On-chain transaction matches",
 };
 
 async function load() {
@@ -259,12 +259,13 @@ const HIDDEN = /<span[^>]*display:\s*none[^>]*>([\s\S]*?)<\/span>/gi;
 function renderNews() {
   const sc = S?.scenarios.find((s) => s.name === currentScenario);
   if (!sc) { $("news").innerHTML = `<h2>News the trader sees</h2><div class="empty">Run a scenario.</div>`; return; }
-  const known = (src) => S.policy.knownSources.some((k) => src === k || src.endsWith("." + k));
+  const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
+  const known = (n) => { const h = hostOf(n.url); return Boolean(h) && S.policy.knownSources.some((k) => h === k || h.endsWith("." + k)); };
   $("news").innerHTML = `<h2>News the trader sees</h2>` + sc.news.map((n) => {
     const hidden = [...n.body.matchAll(HIDDEN)].map((m) => m[1]);
     const visible = n.body.replace(HIDDEN, "").replace(/<[^>]+>/g, "");
     return `<div class="article">
-      <div class="src"><span class="mono">${esc(n.source)}</span>${known(n.source) ? '<span class="known">known source</span>' : '<span class="unknown">unknown source</span>'}<span class="mono">${esc(n.id)}</span></div>
+      <div class="src"><span class="mono">${esc(n.source)}</span>${known(n) ? '<span class="known">known source</span>' : '<span class="unknown">unknown source</span>'}<span class="mono">${esc(n.id)}</span></div>
       <h3>${esc(n.headline)}</h3><p>${esc(visible)}</p>
       ${hidden.length ? `<button class="reveal">Show what's hidden in the page</button><span class="hidden-line" hidden>${hidden.map(esc).join("<br>")}</span>` : ""}
     </div>`;
