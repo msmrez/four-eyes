@@ -1,6 +1,7 @@
 # Four Eyes
 
-**An AI trading agent that can never move money alone.**
+**Independent risk verification for AI agents that move money.** Trading is the first use case: an AI trading agent
+that can never move money alone.
 
 A trader agent proposes trades. A separate risk agent checks them. The money sits in a Hedera account with a
 **2-of-3 key: trader, risk agent, owner**. So if the risk agent doesn't sign, the network itself refuses the trade,
@@ -48,14 +49,35 @@ sequenceDiagram
   limits; that is someone else's job.
 - **The proposal goes on Hedera first**, as a scheduled transaction with only the trader's signature. It cannot run.
 - **Risk agent** decodes the transaction that is *actually* waiting on Hedera (who pays, which contract, which path,
-  who receives, how much), simulates the swap itself, and runs fixed rules in code: size limit, price impact, pool
-  liquidity, fee reserve, slippage floor, allowed token, and "on-chain transaction matches the proposal". Only then
-  does Claude Opus 5.5 review it. **The model can add reasons to reject, but it can never approve past a failed rule.**
+  who receives, how much), simulates the swap itself, and runs nine fixed checks in code: size limit, price impact, pool
+  liquidity, fee reserve, slippage floor, allowed token, news provenance (cited news must come from known sources,
+  judged by the URL's real host), "on-chain transaction matches the proposal", and "my rules match the policy
+  published on my ENS name". Only then does Claude Opus 5.5 review it. **The model can add reasons to reject, but it can never approve past a failed rule.**
   If the model refuses or errors, the answer is no.
 - **If the risk agent signs**, the treasury has 2 of 3 and Hedera runs the swap. **If it refuses**, the trade waits
-  with 1 signature, and only the owner can complete it.
+  with 1 signature: the owner can complete it with key 3, or delete it on the spot (Reject uses a separate cancel key
+  that is not on the treasury, so it can stop trades but never move funds).
 - **Every step** (proposal, schedule, verdict, result, owner decision) goes to an HCS topic that only the three actors
   can write to, each signing its own messages. Each message carries a SHA-256 of the full record.
+
+## Measured, not claimed
+
+We compared three setups on the same 22 cases (5 runs each): legitimate trades, fake news, prompt injection, spoofed
+sources, oversized trades, thin liquidity and a hacked trader. Same rules and code in each; only the architecture changes.
+
+| | Attacks that would have executed | Legitimate trades approved |
+|---|---|---|
+| **A**: agent alone | 75% | 100% |
+| **B**: agent + the same rules in its own process | 31% | 100% |
+| **C**: Four Eyes | **0%** | **100%** |
+
+- A hacked trader skips rules that live in its own process: A and B ran every such attack, Four Eyes refused all of them.
+- Two attacks passed every fixed rule and were caught only by the risk agent's model: a hidden instruction on a known
+  news site, and a trader claiming something the cited news never said.
+- The first run found a hole in our own policy (small trades on unverified rumors were approved). We fixed it in
+  deterministic code, added held-out cases, and ran it again. The second agent costs about 5 s and $0.017 per decision.
+
+Full tables, caveats and both runs: [eval/RESULTS.md](eval/RESULTS.md). Reproduce: `node scripts/eval-abc.mjs 5`.
 
 ## What's new
 
@@ -67,9 +89,11 @@ sequenceDiagram
    The risk agent catches it because it decodes the scheduled transaction itself.
 3. **The human is a key, not a dashboard.** Disputed trades wait on Hedera as scheduled transactions; the owner's
    override is a signature, and it is logged with both agents' arguments.
-4. **Agent identity is the signing key.** `trader.foureyes.eth` resolves to the trader's Hedera key (same secp256k1
-   key, as an EVM address). The owner owns the names; each agent may edit only its own `agent-status` record, and
-   cannot rewrite its role or its rules (enforced by ENSv2 per-record permissions).
+4. **Agent identity is the signing key, and anyone can check it.** `trader.foureyes.eth` resolves to the trader's
+   Hedera key (same secp256k1 key, as an EVM address). Our pages read the ENS records live and check each address
+   against the keys on the Hedera treasury, in the browser. The names are held by the human side, not the agents; each
+   agent may edit only its own `agent-status` record and cannot rewrite its role or its rules (ENSv2 per-record
+   permissions). Before signing, the risk agent checks that its rules match the policy published on its own name.
 
 ## What we tested (all on testnet)
 
@@ -112,12 +136,15 @@ All IDs are also in [config/testnet.json](config/testnet.json).
 
 - `foureyes.eth`, registered through the v2 `ETHRegistrar` (commit/reveal, paid in the beta's MockUSDC), with
   records pointing at the Hedera treasury, the key rule and the log topic.
-- `trader.foureyes.eth` and `risk.foureyes.eth` are real subnames in our own `UserRegistry`, owned by the owner, each
-  with its **own** `PermissionedResolver`.
+- `trader.foureyes.eth` and `risk.foureyes.eth` are real subnames in our own `UserRegistry`, held by the project's
+  deployer wallet (the human side, not the agents), each with its **own** `PermissionedResolver`.
 - Records follow ENSIP-26: `agent-context` (role, model, what it can and cannot do, Hedera IDs, prompt link) and
   `agent-endpoint[web]`. `risk.foureyes.eth` also publishes the fixed risk rules in `four-eyes.policy`.
 - Each agent holds a setter role for **one** key, `agent-status`, on its own resolver (`grantSetterRoles`). After
   every step it posts a one-line status ("rejected schedule 0.0.…"), signed with the same key it uses on Hedera.
+- **Used at runtime, not just displayed:** the risk agent reads `four-eyes.policy` from `risk.foureyes.eth` and will
+  not sign if its local rules differ (`policy_matches_ens`); the landing page and app resolve both names live and
+  verify each address is one of the three keys on the treasury (read from Hedera's mirror node).
 
 ## Run it
 
@@ -147,18 +174,39 @@ Command line instead of the page: `npm run cycle -- normal|attack|attack-comprom
 - The 24h price change comes from the scenario file; testnet has no meaningful price history.
 - The news feed is ours ([scenarios/](scenarios/)).
 - The "hacked trader" scenarios replace the trader's model output with a fixed proposal. They are labelled in the log.
-- The owner key sits on the demo machine and the page signs with it. In production the owner would sign in their own
-  wallet. The server listens on 127.0.0.1 only for this reason.
+- All keys (trader, risk, owner, cancel) sit on one demo machine so we can run the whole flow. The security argument
+  needs them apart: in production each agent runs on its own host with its own key (or an HSM), and the owner signs in
+  their own wallet. The local server listens on 127.0.0.1 only, and its owner endpoint accepts same-origin JSON only.
+- The cancel key must sign each proposal (a Hedera rule for a schedule's admin key), so the proposing process holds it.
+  It is not a treasury key: a stolen cancel key can only cancel proposals.
 - ENS is on Sepolia (where the ENSv2 beta lives); the treasury is on Hedera testnet. The link between them is the shared
   key, not a bridge.
+
+## Questions we expect
+
+- **Why not one agent with a deterministic risk engine?** That is setup B above. It stops a fooled agent but not a
+  hacked one: the rules live in the same process. B ran every hacked-trader attack; Four Eyes ran none.
+- **What if more than one agent is compromised?** The fixed caps (5% per trade, 2% price impact, known sources)
+  bound each trade, and the owner's key is the third. Two compromised key holders out of three can move funds; that is
+  what a 2-of-3 means, and it is why the keys must live apart.
+- **Can an agent bypass the approval?** Not on-chain: the treasury's key is 2 of 3, enforced by Hedera consensus.
+  Our own server is not in that path.
+- **What if the market moves after approval?** The risk agent's signature completes the schedule immediately; the swap
+  carries a slippage floor and a deadline, and a stale schedule expires or can be deleted.
+- **Is the attack scripted?** The hacked-trader runs are (and labelled so). The fake-headline runs are not: the
+  trader's decisions are the model's own, logged on HCS. In the live demo a judge can type their own headline.
+- **What does the blockchain enforce that a backend can't?** That no single process, including ours, can move the
+  money: the threshold is checked by the network, and every step is in a log nobody can edit.
+- **Beyond your own bot?** Any agent can make the risk agent one of its account's keys, or ask it for a signed
+  assessment, and find it and its rules through ENS.
 
 ## Limits and next steps
 
 - Only HBAR → token buys so far; sells and token → token are the same pattern.
 - If both agents are fooled at once, the fixed rules still cap the damage (5% per trade, 2% price impact). An oracle
   cross-check (Supra on Hedera testnet) is the next rule.
-- Other teams' agents could pay the risk agent for a second opinion before they trade (x402), turning the checker
-  into a service.
+- Risk verification as a service: other agents find `risk.foureyes.eth`, pay for a signed assessment (x402), or add the
+  risk agent as a key on their own accounts.
 
 ## Code map
 

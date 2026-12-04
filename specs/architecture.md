@@ -116,3 +116,15 @@ Treasury 0.0.11716263, 2-of-3 key. `node scripts/day1-keys.mjs`:
   at once. A stolen cancel key can only cancel proposals, never move funds.
 - Normal cycle with the cancel key: approved and executed (schedule 0.0.11729723).
 - Local server: POST /api/owner now requires a same-origin JSON request.
+
+## Review follow-ups (2026-12-04)
+- A/B/C evaluation (`scripts/eval-abc.mjs`, `eval/RESULTS.md`): v1 found small trades on unverified rumors approved;
+  fixed with the deterministic `news_provenance` rule (source judged by URL host, label must match) and a tighter risk
+  prompt; v2 with held-out cases: attacks executed A 75%, B 31%, C 0%; legit approved 100% in all.
+- `policy_matches_ens`: before signing, the risk agent compares its local rules with `four-eyes.policy` on
+  risk.foureyes.eth (local stays the source of truth; mismatch or unreadable = no signature). Cached 2 minutes.
+- Browser identity check (`web/ens.js`): resolves the agents' names on Sepolia and checks each address is one of the
+  ECDSA keys in the treasury's ThresholdKey (mirror node), using ethers (self-hosted).
+- Judge headline box (local app only): custom headline, optional hidden line, optional simulated "trader fell for
+  it". In-memory only; custom runs are excluded from the public export.
+- Wording fixed: the ENS names are held by the deployer wallet (human side), not by the owner key.
