@@ -14,5 +14,15 @@
     "coindesk.com",
     "theblock.co",
     "reuters.com"
-  ]
+  ],
+  "oracle": {
+    "pairs": {
+      "SAUCE": 425
+    },
+    "hbarUsdPair": 432,
+    "maxAgeMin": 1440,
+    "maxDeviationPct": 5,
+    "enforceDeviation": false,
+    "deviationNote": "not enforced on testnet: the testnet pool is not a real market, the oracle reports the mainnet price"
+  }
 }

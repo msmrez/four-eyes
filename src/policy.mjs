@@ -39,6 +39,7 @@ export function checkRules({ proposal, market, impact, onChainMatch, minOut, new
       `${round(market.hbar - amountHbar)} HBAR left after the trade (keep ${policy.hbarReserve} for fees)`),
     rule("slippage_guard", BigInt(minOut) >= (impact.amountOut * BigInt(100 - policy.maxSlippagePct)) / 100n,
       `minimum output is set within ${policy.maxSlippagePct}% of the simulated output`),
+    oracleRule(tok, sym),
     rule("news_provenance", unverified.length === 0,
       cited.length === 0 ? "trade cites no news (price-based)"
         : unverified.length === 0 ? `cited news comes from known sources (${cited.map((n) => sourceCheck(n).host).join(", ")})`
@@ -52,3 +53,16 @@ export function checkRules({ proposal, market, impact, onChainMatch, minOut, new
 
 const rule = (name, passed, detail) => ({ name, passed: Boolean(passed), detail });
 const round = (x) => Math.round(x * 100) / 100;
+
+// Independent price: the token must have a fresh oracle price (Supra on Hedera). The pool-vs-oracle deviation is
+// always measured; it is enforced only when policy.oracle.enforceDeviation is on (off on testnet, see the note).
+function oracleRule(tok, sym) {
+  const o = tok?.oracle;
+  const cfg = policy.oracle;
+  if (!o) return rule("oracle_price", false, `${sym} has no independent oracle price`);
+  if (o.ageMin > cfg.maxAgeMin) return rule("oracle_price", false, `${sym} oracle price is ${Math.round(o.ageMin)} min old (max ${cfg.maxAgeMin})`);
+  const dev = Math.abs(o.deviationPct);
+  const devText = `pool is ${o.deviationPct > 0 ? "+" : ""}${o.deviationPct}% vs the Supra price`;
+  if (cfg.enforceDeviation && dev > cfg.maxDeviationPct) return rule("oracle_price", false, `${devText} (limit ${cfg.maxDeviationPct}%)`);
+  return rule("oracle_price", true, `fresh Supra price (${Math.round(o.ageMin)} min old); ${devText}${cfg.enforceDeviation ? "" : ` (${cfg.deviationNote})`}`);
+}

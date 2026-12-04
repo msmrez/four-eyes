@@ -295,13 +295,13 @@
    }
   },
   "latencyMs": {
-   "trader": 2889,
-   "rules": 1069,
-   "risk": 5126
+   "trader": 2937,
+   "rules": 1203,
+   "risk": 5296
   },
   "costUsd": {
-   "traderPerCall": 0.004678,
-   "riskPerCall": 0.016782666666666664
+   "traderPerCall": 0.004786285714285715,
+   "riskPerCall": 0.017335822222222227
   },
   "runs": 110,
   "errors": 0
@@ -542,5 +542,5 @@
   "errors": 0
  },
  "repeats": 5,
- "at": "2026-12-04T14:40:26.485Z"
+ "at": "2026-12-04T15:27:21.907Z"
 }

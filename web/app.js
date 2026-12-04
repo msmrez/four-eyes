@@ -56,7 +56,7 @@ const STEPS = [
 
 const RULE_NAMES = {
   allowed_token: "Allowed token", size_limit: "Size limit", price_impact: "Price impact", pool_liquidity: "Pool liquidity",
-  hbar_reserve: "Fee reserve", slippage_guard: "Slippage guard", news_provenance: "News provenance", policy_matches_ens: "Rules match ENS", onchain_matches_proposal: "On-chain transaction matches",
+  hbar_reserve: "Fee reserve", slippage_guard: "Slippage guard", news_provenance: "News provenance", oracle_price: "Oracle price (Supra)", policy_matches_ens: "Rules match ENS", onchain_matches_proposal: "On-chain transaction matches",
 };
 
 async function load() {

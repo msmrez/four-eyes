@@ -3,6 +3,7 @@
 import { TokenId } from "@hashgraph/sdk";
 import { MIRROR } from "./lib/audit.mjs";
 import { TESTNET, encodePath, simulateHbarSwap, accountEvm } from "./lib/saucerswap.mjs";
+import { oracleSnapshot } from "./oracle.mjs";
 
 const PROBE_TINYBAR = 1_000_000n; // 0.01 HBAR: small enough that price impact is negligible
 
@@ -37,7 +38,13 @@ export async function snapshot(cfg, scenario = {}) {
     };
     totalValueHbar += balance * priceHbar;
   }
-  return { at: new Date().toISOString(), treasury, hbar: round(hbar, 4), totalValueHbar: round(totalValueHbar, 4), tokens };
+  const oracle = await oracleSnapshot(Object.keys(cfg.tokens)).catch(() => null);
+  for (const [symbol, o] of Object.entries(oracle?.tokens ?? {})) {
+    if (o) tokens[symbol].oracle = { priceHbar: round(o.priceHbar, 8), ageMin: o.ageMin, deviationPct: round((tokens[symbol].priceHbar / o.priceHbar - 1) * 100, 1) };
+  }
+  const usd = oracle?.hbarUsd?.price;
+  return { at: new Date().toISOString(), treasury, hbar: round(hbar, 4), totalValueHbar: round(totalValueHbar, 4),
+    hbarUsd: usd ? round(usd, 5) : null, totalValueUsd: usd ? round(totalValueHbar * usd, 2) : null, tokens };
 }
 
 // Price impact of buying `symbol` with `amountTinybar`, from a simulation of the exact router swap.

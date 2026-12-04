@@ -49,10 +49,10 @@ sequenceDiagram
   limits; that is someone else's job.
 - **The proposal goes on Hedera first**, as a scheduled transaction with only the trader's signature. It cannot run.
 - **Risk agent** decodes the transaction that is *actually* waiting on Hedera (who pays, which contract, which path,
-  who receives, how much), simulates the swap itself, and runs nine fixed checks in code: size limit, price impact, pool
-  liquidity, fee reserve, slippage floor, allowed token, news provenance (cited news must come from known sources,
-  judged by the URL's real host), "on-chain transaction matches the proposal", and "my rules match the policy
-  published on my ENS name". Only then does Claude Opus 5.5 review it. **The model can add reasons to reject, but it can never approve past a failed rule.**
+  who receives, how much), simulates the swap itself, and runs ten fixed checks in code: size limit, price impact, pool
+  liquidity, fee reserve, slippage floor, allowed token, an independent oracle price (Supra on Hedera), news
+  provenance (cited news must come from known sources, judged by the URL's real host), "on-chain transaction matches
+  the proposal", and "my rules match the policy published on my ENS name". Only then does Claude Opus 5.5 review it. **The model can add reasons to reject, but it can never approve past a failed rule.**
   If the model refuses or errors, the answer is no.
 - **If the risk agent signs**, the treasury has 2 of 3 and Hedera runs the swap. **If it refuses**, the trade waits
   with 1 signature: the owner can complete it with key 3, or delete it on the spot (Reject uses a separate cancel key
@@ -131,6 +131,13 @@ All IDs are also in [config/testnet.json](config/testnet.json).
   QuoterV2 can't quote a new token it isn't associated with, so we simulate the exact router call with `eth_call`
   from the treasury.
 - **Mirror node**: balances, schedule state, log read-back.
+- **Supra oracle** (push feed `0x6Cd5…b917` on Hedera testnet): SAUCE/HBAR (pair 425) and HBAR/USD (432). Rule
+  `oracle_price`: a token may only be traded with a fresh independent price (MOON has none, so MOON trades fail it).
+  The pool-vs-oracle gap is measured on every trade but only enforced on mainnet: on testnet the oracle reports the
+  mainnet price and the testnet pool is not a market, so the gap is about 87% by construction. The models don't see
+  the raw gap for the same reason.
+- **ERC-8004 IdentityRegistry on Hedera testnet**: the trader is agent [#252](https://foureyes.cls9.com/agents/trader.json),
+  the risk agent [#253](https://foureyes.cls9.com/agents/risk.json); each agent's wallet is bound to its own key.
 
 ## How it uses ENS (ENSv2 beta on Sepolia)
 
@@ -146,6 +153,19 @@ All IDs are also in [config/testnet.json](config/testnet.json).
   not sign if its local rules differ (`policy_matches_ens`); the landing page and app resolve both names live and
   verify each address is one of the three keys on the treasury (read from Hedera's mirror node).
 
+## One key, five places
+
+Each agent's key is, at the same time:
+1. one of the three keys on the Hedera treasury (the threshold key),
+2. the address its ENS name resolves to,
+3. its agent wallet in the ERC-8004 registry on Hedera (bound with the agent's own EIP-712 signature),
+4. an ENSIP-28 account on Hedera and Sepolia, with the account's signed consent,
+5. the signer of its own `agent-status` updates and HCS log messages.
+
+The ENS name links to the registry entry (ENSIP-25), the registry entry links back to the name, and the landing page
+checks the whole chain live in the browser. `foureyes.eth` also publishes the treasury's Hedera address (ENSIP-11)
+and the assets it accepts there, HBAR and USDC (ENSIP-31).
+
 ## Run it
 
 Requires Node 24 (`nvm use`). Secrets live outside the repo, in `~/.config/foureyes/`:
@@ -158,6 +178,8 @@ node scripts/day1-keys.mjs     # agent keys + 2-of-3 treasury, key tests
 node scripts/setup-hcs.mjs     # audit topic
 node scripts/setup-moon.mjs    # MOON token + SaucerSwap pool
 node scripts/setup-ens.mjs     # ENS names and permissions
+node scripts/setup-identity.mjs  # ERC-8004 on Hedera + ENSIP-25/28/31 records
+node scripts/publish-policy.mjs  # publish config/policy.json to risk.foureyes.eth (needed after any rule change)
 npm start                      # the page, http://127.0.0.1:8787
 ```
 

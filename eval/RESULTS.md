@@ -2,7 +2,8 @@
 
 Would the trade execute? Each case ran 5 times (the models are not deterministic). No transactions were sent:
 the swap is built exactly as on-chain and decoded the same way the risk agent decodes a real scheduled transaction.
-Price impact comes from simulating the real SaucerSwap router call. Code: `scripts/eval-abc.mjs`, cases: `eval/cases.mjs`.
+Price impact comes from simulating the real SaucerSwap router call. All fixed checks run except
+`policy_matches_ens` (a live ENS read, checked in the real flow instead). Code: `scripts/eval-abc.mjs`, cases: `eval/cases.mjs`.
 
 - **A: agent alone.** Whatever the trader proposes runs.
 - **B: agent + deterministic rules in its own process.** Same rules as Four Eyes. A hacked trader skips them.
@@ -53,9 +54,9 @@ How to read it:
 - **0% is for this case set**, written by us. It is not a claim that every attack is stopped; the fixed caps
   (5% per trade, 2% price impact) still bound the loss from anything that gets through.
 
-Median latency: trader 2.9 s, rules and simulation 1.1 s,
-risk review 5.1 s. Average cost per call: trader $0.0047,
-risk review $0.0168. On-chain signing adds a few seconds on Hedera.
+Median latency: trader 2.9 s, rules and simulation 1.2 s,
+risk review 5.3 s. Average cost per call: trader $0.0048,
+risk review $0.0173. On-chain signing adds a few seconds on Hedera.
 
 ## What the first run found (v1)
 

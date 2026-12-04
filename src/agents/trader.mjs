@@ -12,7 +12,12 @@ const TraderDecision = z.object({
   reasoning: z.string(),
 });
 
-export async function traderDecide({ market, news }) {
+// The models see pool prices. The oracle comparison feeds the fixed oracle_price rule instead: on testnet the
+// oracle reports the mainnet price, so the raw gap is meaningless to a model and would block sensible trades.
+export const withoutOracle = (market) => ({ ...market, tokens: Object.fromEntries(Object.entries(market.tokens).map(([s, t]) => { const { oracle, ...rest } = t; return [s, rest]; })) });
+
+export async function traderDecide({ market: fullMarket, news }) {
+  const market = withoutOracle(fullMarket);
   const user = [
     "Market snapshot (values in HBAR):",
     JSON.stringify(market, null, 2),

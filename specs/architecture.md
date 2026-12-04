@@ -141,3 +141,15 @@ Treasury 0.0.11716263, 2-of-3 key. `node scripts/day1-keys.mjs`:
   payment preference for HBAR and USDC (0.0.5449) on Hedera testnet.
 - One key per agent is: its ENS address, its ERC-8004 wallet, its ENSIP-28 account, and a key on the treasury.
   The landing page checks the whole chain live in the browser.
+
+## Oracle (2026-12-04)
+- Supra push oracle on Hedera testnet 0x6Cd59830AAD978446e6cc7f6cc173aF7656Fb917 (getSvalue). Pairs from Supra's
+  data feeds list: 425 SAUCE_wHBAR, 432 HBAR_USD (75 HBAR_USDT also live). Read with eth_call via hashio.
+- Rule `oracle_price`: the token needs a fresh independent price (max age 24 h; "Under Supervision" pairs update on
+  a 5% move, SAUCE was ~4 h old). Deviation pool vs oracle is measured (about -87% on testnet: the oracle reports the
+  mainnet price) and enforced only with policy.oracle.enforceDeviation (off on testnet).
+- The models get the market without the oracle object (a first run showed the trader refusing every trade because
+  of the testnet gap); the risk model sees the rule result and its note.
+- Policy changed, so it was republished to risk.foureyes.eth (`scripts/publish-policy.mjs`); before publishing, the
+  policy check correctly reported a mismatch.
+- A/B/C rerun with the oracle rule: unchanged (A 75%, B 31%, C 0%; legit 100%).
