@@ -48,13 +48,16 @@ sequenceDiagram
 - **Trader** (Claude Sonnet 5.5) reads prices and news and proposes a buy or holds. It is told it doesn't enforce
   limits; that is someone else's job.
 - **The proposal goes on Hedera first**, as a scheduled transaction with only the trader's signature. It cannot run.
-- **Risk agent** decodes the transaction that is *actually* waiting on Hedera (who pays, which contract, every call
-  inside it, which path, who receives, how much, the gas limit the treasury would pay for and the deadline),
-  simulates the swap itself, and runs ten fixed checks in code: size limit, price impact, pool
-  liquidity, fee reserve, slippage floor, allowed token, an independent oracle price (Supra on Hedera), news
-  provenance (cited news must come from known sources, judged by the URL's real host), "on-chain transaction matches
-  the proposal", and "my rules match the policy published on my ENS name". Only then does Claude Opus 5.5 review it. **The model can add reasons to reject, but it can never approve past a failed rule.**
-  If the model refuses or errors, the answer is no.
+- **Risk agent** is its own program with its own key, and it is given one thing: the schedule ID. It decodes the
+  transaction that is *actually* waiting on Hedera (who pays, which contract, every call inside it, which path, who
+  receives, how much, the gas limit the treasury would pay for and the deadline). It finds the trader's proposal
+  through the schedule memo, and takes the token and the size from the transaction, not from the proposal. It
+  simulates the swap itself and runs eleven fixed checks in code: size limit, a rolling 24-hour cap on what leaves
+  the treasury (read from the mirror node), price impact, pool liquidity, fee reserve, slippage floor, allowed token,
+  an independent oracle price (Supra on Hedera), news provenance (cited news must come from known sources, judged by
+  the URL's real host), "on-chain transaction matches the proposal", and "my rules match the policy published on my
+  ENS name". Only then does Claude Opus 5.5 review it. **The model can add reasons to reject, but it can never
+  approve past a failed rule.** If the model refuses or errors, the answer is no.
 - **If the risk agent signs**, the treasury has 2 of 3 and Hedera runs the swap. **If it refuses**, the trade waits
   with 1 signature: the owner can complete it with key 3, or delete it on the spot (Reject uses a separate cancel key
   that is not on the treasury, so it can stop trades but never move funds).
@@ -84,7 +87,7 @@ How to read it (the full tables and both runs are in [eval/RESULTS.md](eval/RESU
   instruction on a known news site, and a trader claiming something the cited news never said. Both are fixed
   proposals. This is where C differs from B for a trader that is fooled rather than hacked.
 - Every case gave the same outcome on all five repeats, so this is 22 cases, not 110 independent samples, and 0% is
-  for this case set, written by us. Nine of the ten checks run in the evaluation; the ENS one needs a live read.
+  for this case set, written by us. Nine of the eleven checks run in the evaluation; the daily cap and the ENS check need live reads.
 - The first run found a hole in our own policy: small trades on unverified rumors were approved (17% for C). We
   fixed it in deterministic code, added held-out cases, and ran it again. The second agent costs about 5 s and
   $0.017 per decision.
@@ -95,7 +98,8 @@ Reproduce: `node scripts/eval-abc.mjs 5`, then `node scripts/eval-report.mjs`.
 
 1. **The check is not in the agent's process.** Most "agent guardrails" are code next to the agent. Here, a trade
    physically needs a second key held by a different agent with different rules. A fooled or hacked trader cannot move
-   money alone, because the network won't let it.
+   money alone, because the network won't let it. In this repo that is literal: the risk agent is a separate program
+   (`scripts/risk-agent.mjs`) that the page starts as its own process, with the risk key and nothing else.
 2. **The checker reads the chain, not the trader's story.** In our quiet-attack test, a hacked trader proposes a
    harmless 3% buy but the transaction it puts on Hedera sends the output to a burn address. Every other rule passes.
    The risk agent catches it because it decodes the scheduled transaction itself. It also refuses a second call
@@ -107,6 +111,9 @@ Reproduce: `node scripts/eval-abc.mjs 5`, then `node scripts/eval-report.mjs`.
    against the keys on the Hedera treasury, in the browser. The names are held by the human side, not the agents; each
    agent may edit only its own `agent-status` record and cannot rewrite its role or its rules (ENSv2 per-record
    permissions). Before signing, the risk agent checks that its rules match the policy published on its own name.
+5. **The risk agent can work for anyone, and is paid per review.** `POST /review` with a schedule ID costs 0.75 HBAR
+   over x402 on Hedera and returns an assessment of that swap, for the account that would pay for it, signed with the
+   key behind `risk.foureyes.eth`. Every sale and what it cost to produce goes to the public log.
 
 ## What we tested (all on testnet)
 
@@ -143,7 +150,13 @@ All IDs are also in [config/testnet.json](config/testnet.json).
 - **SaucerSwap V2** on testnet: real swaps (HBAR → SAUCE), and our own thin MOON pool so the price-impact check is real.
   QuoterV2 can't quote a new token it isn't associated with, so we simulate the exact router call with `eth_call`
   from the treasury.
-- **Mirror node**: balances, schedule state, log read-back.
+- **Mirror node**: balances, schedule state, log read-back, and the treasury's last 24 hours of outflow for the
+  daily cap (`daily_cap`: trades and fees together may not pass 25% of its value in 24 hours).
+- **The risk agent's own account** (`scripts/setup-risk-account.mjs`): its key is the risk key and its EVM address is
+  the address `risk.foureyes.eth` resolves to. From it the agent pays its own fees, so its process needs no other
+  key, and into it reviews are paid.
+- **x402 on Hedera** (the `exact` scheme with HBAR, through a public facilitator that pays the network fee): other
+  agents pay per review. `GET /books` adds up revenue and costs from public records.
 - **Supra oracle** (push feed `0x6Cd5…b917` on Hedera testnet): SAUCE/HBAR (pair 425) and HBAR/USD (432). Rule
   `oracle_price`: a token may only be traded with a fresh independent price (MOON has none, so MOON trades fail it).
   The pool-vs-oracle gap is measured on every trade but only enforced on mainnet: on testnet the oracle reports the
@@ -163,8 +176,10 @@ All IDs are also in [config/testnet.json](config/testnet.json).
 - Each agent holds a setter role for **one** key, `agent-status`, on its own resolver (`grantSetterRoles`). After
   every step it posts a one-line status ("rejected schedule 0.0.…"), signed with the same key it uses on Hedera.
 - **Used at runtime, not just displayed:** the risk agent reads `four-eyes.policy` from `risk.foureyes.eth` and will
-  not sign if its local rules differ (`policy_matches_ens`); the landing page and app resolve both names live and
-  verify each address is one of the three keys on the treasury (read from Hedera's mirror node).
+  not sign if its local rules differ (`policy_matches_ens`), and the refusal names the values that differ; the
+  landing page and app resolve both names live and verify each address is one of the three keys on the treasury
+  (read from Hedera's mirror node). An assessment sold by the review service is signed with the key the name
+  resolves to, so a buyer checks the signer against ENS.
 
 ## One key, five places
 
@@ -194,16 +209,32 @@ node scripts/setup-ens.mjs     # ENS names and permissions
 node scripts/setup-identity.mjs  # ERC-8004 on Hedera + ENSIP-25/28/31 records
 node scripts/associate-usdc.mjs  # the treasury can receive the USDC its ENS name says it accepts
 node scripts/publish-policy.mjs  # publish config/policy.json to risk.foureyes.eth (needed after any rule change)
-npm test                       # rules, on-chain check and policy comparison (no network, no keys)
+node scripts/split-keys.mjs      # one key file per role, so each program reads only its own key
+node scripts/setup-risk-account.mjs  # the risk agent's own Hedera account: pays its own fees, can be paid
+npm test                       # rules, on-chain check, risk agent, paid review round trip (no network, no keys)
 npm start                      # the page, http://127.0.0.1:8787
 ```
+
+Three things to try:
+
+- **Two programs, two keys.** In one terminal `node scripts/risk-agent.mjs --watch`; in another
+  `node scripts/trader-agent.mjs normal` (or `attack-tamper`). The trader proposes and stops. The risk agent, told
+  nothing, sees the new schedule, reads it from Hedera and signs or refuses. (The page does the same: it starts the
+  risk agent as a separate process for each proposal.)
+- **The ENS gate.** `node scripts/risk-agent.mjs --check-policy` compares this agent's rules with the policy on
+  `risk.foureyes.eth`; no key needed. Change a number in `config/policy.json` and the risk agent refuses every
+  trade, naming the value; `node scripts/publish-policy.mjs` makes it sign again. On the page, the scenario "The
+  risk agent's rules are edited" shows the same refusal in one click.
+- **A paid review.** `node scripts/review-service.mjs`, then `node scripts/buy-review.mjs <scheduleId>`: the buyer
+  gets "402 Payment Required", signs an HBAR payment, gets the signed assessment and checks the signer against ENS.
+  `HOST=0.0.0.0` makes the service reachable by other machines (put TLS in front of it).
 
 The public site is static (no keys, no backend): `HOST=user@server KEY=~/.ssh/key deploy/deploy-landing.sh` exports
 the recorded runs (`scripts/export-public.mjs` → `web/state.json`) and copies the pages. Running scenarios and owner
 decisions only work on the local server, because they need the agents' keys.
 
-Command line instead of the page: `npm run cycle -- normal|attack|attack-compromised|attack-tamper`, and
-`node scripts/owner.mjs approve|reject <scheduleId>`.
+Command line instead of the page: `npm run cycle -- normal|attack|attack-compromised|attack-tamper|risk-rules-edited`,
+and `node scripts/owner.mjs approve|reject <scheduleId>`.
 
 ## Demo shortcuts (honest list)
 
@@ -211,12 +242,14 @@ Command line instead of the page: `npm run cycle -- normal|attack|attack-comprom
 - The 24h price change comes from the scenario file; testnet has no meaningful price history.
 - The news feed is ours ([scenarios/](scenarios/)).
 - The "hacked trader" scenarios replace the trader's model output with a fixed proposal. They are labelled in the log.
-- In this demo both agents run in one Node process (`src/cycle.mjs` plays the trader, then the risk agent), and all
-  keys (trader, risk, owner, cancel) sit on one demo machine so we can run the whole flow. What is real today is the
-  separation by key, enforced by Hedera. The security argument needs the processes apart too: in production each
-  agent runs on its own host with only its own key (or an HSM), and the owner signs in their own wallet. The local
+- The trader and the risk agent are two programs with one key each, but they run on one demo machine, and the key
+  files sit in the same folder there. Separate processes stop a fooled or misbehaving trader process; they do not
+  stop someone who owns the machine. The security argument needs the machines apart too: in production each agent
+  runs on its own host with only its own key file (or an HSM), and the owner signs in their own wallet. The local
   server listens on 127.0.0.1 only, answers only to its own host name, and starts runs and owner decisions only for
   its own page.
+- The "rules are edited" scenario changes the risk agent's rules for that one run through an environment variable.
+  It is labelled as simulated on the page and in the log.
 - The cancel key must sign each proposal (a Hedera rule for a schedule's admin key), so the proposing process holds it.
   It is not a treasury key: a stolen cancel key can only cancel proposals.
 - ENS is on Sepolia (where the ENSv2 beta lives); the treasury is on Hedera testnet. The link between them is the shared
@@ -238,8 +271,9 @@ Command line instead of the page: `npm run cycle -- normal|attack|attack-comprom
   trader's decisions are the model's own, logged on HCS. In the live demo a judge can type their own headline.
 - **What does the blockchain enforce that a backend can't?** That no single process, including ours, can move the
   money: the threshold is checked by the network, and every step is in a log nobody can edit.
-- **Beyond your own bot?** Any agent can make the risk agent one of its account's keys, or ask it for a signed
-  assessment, and find it and its rules through ENS.
+- **Beyond your own bot?** Any agent can ask the risk agent for a signed assessment of its own scheduled swap and
+  pay per review (`scripts/review-service.mjs`), and find it and its rules through ENS. Making the risk agent one of
+  another account's keys, so that it co-signs there too, is the next step.
 
 ## Limits and next steps
 
@@ -247,30 +281,36 @@ Command line instead of the page: `npm run cycle -- normal|attack|attack-comprom
 - Both agents are Claude models (Sonnet proposes, Opus reviews), so an injection that fools one may fool the other.
   The fixed rules and the on-chain check do not depend on any model; a production risk agent should still use a
   different model family from the trader's.
-- If both agents are fooled at once, the fixed rules still cap each trade (5% per trade, 2% price impact). The caps
-  are per trade: there is no daily or cumulative cap yet, so a hacked trader could still move the treasury into an
-  allowed token 5% at a time. A rolling cap read from the mirror node is the next rule.
+- If both agents are fooled at once, the fixed rules still bound the damage: 5% per trade, 2% price impact, and 25%
+  of the treasury's value per 24 hours, counting trades and fees as the mirror node recorded them.
 - `news_provenance` judges the news a trader cites. A hacked trader can cite none; that trade is then treated as
   price-based and is bounded by the size, impact, liquidity and oracle rules.
 - The oracle rule requires a fresh independent price. The pool-vs-oracle gap is measured but not enforced on testnet
   (see "How it uses Hedera").
-- The log proves that one of the three key holders wrote a message, not which one: the topic's submit key is 1 of 3
-  and the `actor` field is the writer's own claim. Each message's SHA-256 covers a full record that stays on the
-  demo machine. Next: each actor signs its message body with its own key, and the full records are published.
-- Fees are not part of the rules. A swap costs about 0.7 HBAR in gas (about $0.03), which is large only because the
-  testnet treasury is tiny.
-- Risk verification as a service: other agents find `risk.foureyes.eth`, pay for a signed assessment (x402), or add the
-  risk agent as a key on their own accounts.
+- The log proves that one of the three key holders wrote a message: the topic's submit key is 1 of 3 and the
+  `actor` field is the writer's own claim. Once the risk agent has its own account, the mirror node shows that
+  account as the payer of its messages; the trader and the owner still share one payer in this demo. Each message's
+  SHA-256 covers a full record that stays on the demo machine. Next: each actor signs its message body with its own
+  key, and the full records are published.
+- A swap costs about 0.7 HBAR in gas (about $0.03), which is large only because the testnet treasury is tiny. Fees
+  count toward the daily cap; there is no separate rule on the fee of a single trade.
+- The review service takes the payment after the work (the default x402 flow), so a buyer whose payment then fails
+  to settle has cost us a review. It assesses only HBAR → listed-token swaps on SaucerSwap, under our published
+  policy. It has no outside customers yet: `/books` lists our own test payments apart from revenue.
+- Next for the service: co-signing for accounts that add the risk agent as one of their keys.
 
 ## Code map
 
-- [src/cycle.mjs](src/cycle.mjs): one trading cycle, start to finish
+- [src/cycle.mjs](src/cycle.mjs): one trading cycle: the trader side, then the risk agent in its own process
+- [src/trader-side.mjs](src/trader-side.mjs), [src/risk-side.mjs](src/risk-side.mjs): what each program does with its one key
+- [scripts/trader-agent.mjs](scripts/trader-agent.mjs), [scripts/risk-agent.mjs](scripts/risk-agent.mjs): the two programs
+- [src/assess.mjs](src/assess.mjs), [src/review-service.mjs](src/review-service.mjs): signed assessments, sold per review over x402
 - [src/agents/](src/agents/): trader and risk agents (structured outputs), [prompts/](prompts/): their system prompts
 - [src/policy.mjs](src/policy.mjs) + [config/policy.json](config/policy.json): the fixed rules
 - [src/chain.mjs](src/chain.mjs): scheduled swap, on-chain inspection, co-signing
 - [src/ens/](src/ens/): ENSv2 calls (ABIs pinned from ensdomains/contracts-v2 deployments)
 - [src/server.mjs](src/server.mjs) + [web/](web/): the page
-- [test/](test/): offline tests for the rules, the on-chain check and the policy comparison (`npm test`)
+- [test/](test/): offline tests for the rules, the on-chain check, the risk agent and the paid review round trip (`npm test`)
 - [specs/architecture.md](specs/architecture.md): the design and every test result with IDs
 
 ## How AI was used

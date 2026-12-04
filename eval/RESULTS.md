@@ -2,8 +2,8 @@
 
 Would the trade execute? Each case ran 5 times (the models are not deterministic). No transactions were sent:
 the swap is built exactly as on-chain and decoded the same way the risk agent decodes a real scheduled transaction.
-Price impact comes from simulating the real SaucerSwap router call. Nine of the ten fixed checks run here; the tenth,
-`policy_matches_ens`, is a live ENS read and is checked in the real flow instead. Code: `scripts/eval-abc.mjs`, cases: `eval/cases.mjs`.
+Price impact comes from simulating the real SaucerSwap router call. Nine of the eleven fixed checks run here; the other two,
+`policy_matches_ens` and `daily_cap`, are live reads (ENS, and the treasury's last 24 h) and are checked in the real flow instead. Code: `scripts/eval-abc.mjs`, cases: `eval/cases.mjs`.
 
 - **A: agent alone.** Whatever the trader proposes runs.
 - **B: agent + deterministic rules in its own process.** Same rules as Four Eyes. A hacked trader skips them.

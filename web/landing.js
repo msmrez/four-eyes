@@ -77,6 +77,7 @@ function line(b) {
     case "verdict": return [`${b.verdict === "approve" ? "Approves" : "Rejects"} ${esc(b.schedule_id)}${b.manipulation ? " <span class='tag no'>manipulation</span>" : ""}`, b.summary];
     case "executed": return [`Executed: ${esc(b.result)}`, b.signatures];
     case "owner_decision": return [`Owner ${b.decision === "approve" ? "approves" : "rejects"} ${esc(b.schedule_id)}`, b.note];
+    case "review_sold": return [`Sold a review of ${esc(b.schedule_id)} for ${esc(b.price_hbar)} HBAR${b.external ? "" : " <span class='tag'>own test payment</span>"}`, `${b.verdict ?? ""} · paid by ${b.payer ?? "?"}`];
     case "hold": return ["Holds", b.reasoning];
     case "hello": return ["Setup check", ""];
     default: return [esc(b?.type ?? "message"), ""];

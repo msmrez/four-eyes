@@ -1,7 +1,7 @@
 // ENSv2 (Sepolia public beta) helpers. ABIs are copied from ensdomains/contracts-v2 deployments at commit 07e55a05.
 import { ethers } from "ethers";
 import { readFileSync } from "node:fs";
-import { loadEnvFile } from "../lib/env.mjs";
+import { loadEnvFile, loadRoleKey } from "../lib/env.mjs";
 
 export const SEPOLIA_RPC = process.env.SEPOLIA_RPC ?? "https://ethereum-sepolia-rpc.publicnode.com";
 export const ALL_ROLES = BigInt("0x" + "1".repeat(64));
@@ -17,6 +17,11 @@ export const userRegistryIface = new ethers.Interface(C.UserRegistryImpl.abi);
 
 export function provider() {
   return new ethers.JsonRpcProvider(SEPOLIA_RPC, "sepolia");
+}
+
+// One agent's wallet, from that agent's key only (what a running agent uses; the setup scripts use wallets()).
+export function agentWallet(role, p = provider()) {
+  return new ethers.Wallet("0x" + loadRoleKey(role).replace(/^0x/, ""), p);
 }
 
 export function wallets(p = provider()) {

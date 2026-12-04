@@ -14,8 +14,10 @@ export async function poolHbarLiquidity(poolId, whbar) {
   return (r.tokens?.[0]?.balance ?? 0) / 1e8;
 }
 
-export async function snapshot(cfg, scenario = {}) {
-  const treasury = cfg.treasury;
+// account: whose balances to value (the treasury by default). Prices are always probed from the Four Eyes
+// treasury, which is associated with every listed token; a price does not depend on who asks.
+export async function snapshot(cfg, scenario = {}, { account = cfg.treasury } = {}) {
+  const treasury = account;
   const hbar = (await j(`${MIRROR}/balances?account.id=${treasury}`)).balances[0].balance / 1e8;
   const held = Object.fromEntries(((await j(`${MIRROR}/accounts/${treasury}/tokens?limit=100`)).tokens ?? []).map((t) => [t.token_id, t.balance]));
 
@@ -23,7 +25,7 @@ export async function snapshot(cfg, scenario = {}) {
   let totalValueHbar = hbar;
   for (const [symbol, t] of Object.entries(cfg.tokens)) {
     const path = encodePath([TESTNET.whbar, TokenId.fromString(t.id)], [t.fee]);
-    const out = await simulateHbarSwap(path, PROBE_TINYBAR, accountEvm(treasury));
+    const out = await simulateHbarSwap(path, PROBE_TINYBAR, accountEvm(cfg.treasury));
     const tokensPerHbar = Number(out) / 10 ** t.decimals / (Number(PROBE_TINYBAR) / 1e8) / (1 - t.fee / 1e6);
     const balance = (held[t.id] ?? 0) / 10 ** t.decimals;
     const priceHbar = 1 / tokensPerHbar;
@@ -48,10 +50,11 @@ export async function snapshot(cfg, scenario = {}) {
 }
 
 // Price impact of buying `symbol` with `amountTinybar`, from a simulation of the exact router swap.
-export async function priceImpact(cfg, market, symbol, amountTinybar) {
+// from: the EVM address the swap is simulated from (the treasury by default).
+export async function priceImpact(cfg, market, symbol, amountTinybar, { from = accountEvm(cfg.treasury) } = {}) {
   const t = cfg.tokens[symbol];
   const path = encodePath([TESTNET.whbar, TokenId.fromString(t.id)], [t.fee]);
-  const out = await simulateHbarSwap(path, amountTinybar, accountEvm(cfg.treasury));
+  const out = await simulateHbarSwap(path, amountTinybar, from);
   const expected = (Number(amountTinybar) / 1e8) * market.tokens[symbol].tokensPerHbar;
   const got = Number(out) / 10 ** t.decimals;
   return { amountOut: out, impactPct: round((1 - got / expected) * 100, 2) };

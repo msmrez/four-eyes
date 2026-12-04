@@ -1,5 +1,6 @@
 {
   "maxTradePct": 5,
+  "maxDailyOutflowPct": 25,
   "maxPriceImpactPct": 2,
   "minPoolLiquidityHbar": 500,
   "maxSlippagePct": 2,

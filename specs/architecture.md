@@ -174,5 +174,49 @@ Treasury 0.0.11716263, 2-of-3 key. `node scripts/day1-keys.mjs`:
   as accepted (ENSIP-31). Written, not yet run.
 - The export's secret check now compares against the secret values held on the machine. The deploy script takes
   HOST and KEY from the environment only.
-- Still open (listed under Limits in the README): one process per agent, a rolling daily cap, per-actor signatures
-  on log messages.
+- Still open after this pass: one process per agent and a rolling daily cap (both done in the next section),
+  per-actor signatures on log messages.
+
+## Two programs, a daily cap, the ENS gate, paid reviews (2026-12-05)
+Status when written: all of this is covered by offline tests (`npm test`, 44 tests: real decoding, rules and decision
+code, real x402 client and server libraries; Hedera, the mirror node, ENS, the facilitator and the model replaced by
+stand-ins). None of it has run on testnet yet. First live steps: `node scripts/publish-policy.mjs` (the policy
+gained a key), `node scripts/setup-risk-account.mjs`, then one normal and one quiet-attack cycle.
+
+- Two programs. `src/trader-side.mjs` (trader key + cancel key) proposes and stops. `src/risk-side.mjs` (risk key
+  only) is given a schedule ID and nothing else. `runCycle` starts it as a separate process
+  (`scripts/risk-agent.mjs <id> --events`) and relays its events to the page; `FOUR_EYES_INLINE_RISK=1` runs the same
+  code in one process if a second process cannot be started. By hand: `scripts/trader-agent.mjs` in one terminal,
+  `scripts/risk-agent.mjs --watch` in another (it follows new `scheduled` messages in the log).
+- What the risk agent derives itself: token (from the swap path), amount (amountIn), size as a share of the treasury
+  (its own snapshot), price impact (its own simulation). The trader's claim is found through the schedule memo,
+  `four-eyes #<seq>: ...`, where seq is the HCS sequence number of the trader's proposal; the memo is part of the
+  ScheduleCreate the trader signed. The claim's token, amount and percent must agree with the transaction; the size
+  limit uses the derived size. A schedule with no readable proposal is refused.
+- Keys per process: `loadRoleKey(role)` reads `~/.config/foureyes/<role>.env` (written by `scripts/split-keys.mjs`),
+  else `agents.env`. The ENS status writer loads one agent's wallet at a time (it used to load all of them).
+- The risk agent's own account (`scripts/setup-risk-account.mjs`, `config.riskAgent.account`): created with the risk
+  key and its ECDSA alias, so its EVM address is the address of risk.foureyes.eth. When it exists, the risk agent's
+  Hedera client uses it as payer and the operator key is not read by that process.
+- Rule 11, `daily_cap` (`policy.maxDailyOutflowPct`, 25): the treasury's net HBAR debits over the last 24 h, from the
+  mirror node's transaction list (a swap shows as one debit of trade + fee; child records carry no HBAR transfers),
+  plus this trade, as a share of the treasury's value. Unreadable mirror node = rule fails. On Dec 4 the three swaps
+  of the previous 24 h came to 5.66 HBAR (about 15%).
+- More fail-closed cases in the rules: a cited news id the checker cannot find in its own feed, a swap that cannot be
+  simulated, a path that is not HBAR -> a listed token, a size of zero or less.
+- ENS gate: the refusal lists the differing values (`policyDiff`); a match is cached for two minutes, a mismatch is
+  read again every time; `scripts/risk-agent.mjs --check-policy` needs no key. Scenario `risk-rules-edited` patches
+  that one risk process's rules (`FOUR_EYES_POLICY_PATCH`), marked as simulated on the page and in the log.
+- The log reader asked the mirror node for the oldest 100 messages, so the page would have stopped showing new ones
+  after message 100. It now asks for the newest 100.
+- Paid reviews (`src/assess.mjs`, `src/review-service.mjs`): `POST /review {scheduleId, claim?}` is gated with x402 v2,
+  scheme `exact` on `hedera:testnet`, asset `0.0.0` (HBAR), 0.75 HBAR, payTo = the risk agent's account, facilitator
+  `https://api.testnet.blocky402.com` (fee payer 0.0.7162784, from its `/supported`). Libraries: `@x402/core` and
+  `@x402/hedera` 2.33.0, pinned. The review is for the schedule's payer account, under the published policy; the
+  model reviews only if reasoning is supplied. The answer is signed with the risk key (EIP-191 over canonical JSON).
+  Payment is settled only after a delivered assessment; a bad request, an unknown or finished schedule or our own
+  error ends without settlement. The service never signs a schedule. Each sale is a `review_sold` message in the log
+  (payer, price, payment transaction, model cost, external or our own test); `GET /books` sums them and the account's
+  network fees. Buyer: `scripts/buy-review.mjs`.
+- The risk prompt gained two sentences (where the proposal fields come from; the daily cap in the list of checks).
+  The A/B/C numbers were produced before this change; rerun `node scripts/eval-abc.mjs 5` to confirm them.

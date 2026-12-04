@@ -3,28 +3,44 @@
 import { readConfig } from "../lib/config.mjs";
 import { policy } from "../policy.mjs";
 import { provider } from "./ens.mjs";
+import { canonical } from "../lib/canonical.mjs";
 
-// Same policy, same string: key order never matters, and every nested value counts.
-// (JSON.stringify with a list of keys silently drops nested keys that are not in the list, so it must not be used here.)
-export function canonical(v) {
-  if (Array.isArray(v)) return `[${v.map(canonical).join(",")}]`;
-  if (v && typeof v === "object") return `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonical(v[k])}`).join(",")}}`;
-  return JSON.stringify(v);
+export { canonical };
+
+// Which values differ, as short readable lines ("maxTradePct: this agent 50, published 5"), so a refusal says why.
+export function policyDiff(local, published) {
+  const flat = (v, path, out) => {
+    if (v && typeof v === "object" && !Array.isArray(v)) for (const k of Object.keys(v)) flat(v[k], path ? `${path}.${k}` : k, out);
+    else out[path] = canonical(v);
+    return out;
+  };
+  const a = flat(local, "", {}), b = flat(published, "", {});
+  return [...new Set([...Object.keys(a), ...Object.keys(b)])].sort().filter((k) => a[k] !== b[k])
+    .map((k) => `${k}: this agent ${a[k] ?? "has none"}, published ${b[k] ?? "none"}`);
 }
+
+export async function readPublishedPolicy(name) {
+  const res = await provider().getResolver(name);
+  const text = await res?.getText("four-eyes.policy");
+  return text ? JSON.parse(text) : null;
+}
+
 let cache = { at: 0, value: null };
 
-export async function publishedPolicyCheck() {
+export async function publishedPolicyCheck({ read = readPublishedPolicy } = {}) {
   const name = readConfig().ens?.risk?.name;
   if (!name) return null; // ENS not set up: rule not applied
-  if (Date.now() - cache.at < 120_000 && cache.value) return cache.value;
+  // A match is trusted for two minutes; a mismatch is read again every time, so a republish takes effect at once.
+  if (cache.value?.ok && Date.now() - cache.at < 120_000) return cache.value;
   let value;
   try {
-    const res = await provider().getResolver(name);
-    const text = await res?.getText("four-eyes.policy");
-    const ok = Boolean(text) && canonical(JSON.parse(text)) === canonical(policy);
-    value = { ok, name, detail: ok ? `rules match the policy published on ${name}` : `rules differ from the policy published on ${name}` };
+    const published = await read(name);
+    const diff = published ? policyDiff(policy, published) : ["no policy is published"];
+    const ok = diff.length === 0;
+    const shown = diff.slice(0, 3).join("; ") + (diff.length > 3 ? `; and ${diff.length - 3} more` : "");
+    value = { ok, name, diff, detail: ok ? `rules match the policy published on ${name}` : `rules differ from the policy published on ${name} (${shown})` };
   } catch (e) {
-    value = { ok: false, name, detail: `could not read the policy published on ${name}: ${e.shortMessage ?? e.message}` };
+    value = { ok: false, name, diff: [], detail: `could not read the policy published on ${name}: ${e.shortMessage ?? e.message}` };
   }
   cache = { at: Date.now(), value };
   return value;

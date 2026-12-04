@@ -56,7 +56,7 @@ const STEPS = [
 
 const RULE_NAMES = {
   allowed_token: "Allowed token", size_limit: "Size limit", price_impact: "Price impact", pool_liquidity: "Pool liquidity",
-  hbar_reserve: "Fee reserve", slippage_guard: "Slippage guard", news_provenance: "News provenance", oracle_price: "Oracle price (Supra)", policy_matches_ens: "Rules match ENS", onchain_matches_proposal: "On-chain transaction matches",
+  hbar_reserve: "Fee reserve", slippage_guard: "Slippage guard", news_provenance: "News provenance", oracle_price: "Oracle price (Supra)", policy_matches_ens: "Rules match ENS", onchain_matches_proposal: "On-chain transaction matches", daily_cap: "Daily cap (24 h)",
 };
 
 async function load() {
@@ -78,6 +78,7 @@ function fromRecord(r) {
     scenario: r.scenario, market: r.market, proposal: r.proposal,
     scheduled: r.scheduleId ? { scheduleId: r.scheduleId, amountHbar: r.proposal?.amountTinybar ? Number(r.proposal.amountTinybar) / 1e8 : null } : null,
     rules: r.rules ?? null, verdict: r.verdict ?? null, executed: r.result ?? null, outcome: r.outcome, owner: r.owner ?? null,
+    riskProcess: r.riskProcess ?? null,
   };
 }
 
@@ -108,7 +109,7 @@ function renderScenarios() {
   if (PUBLIC) return renderRunList();
   const btns = S.scenarios
     .sort((a, b) => order(a.name) - order(b.name))
-    .map((s) => `<button data-s="${esc(s.name)}" ${running ? "disabled" : ""}><span>${esc(s.label)}</span>${s.simulatedCompromise ? '<span class="tag">simulated hack</span>' : ""}</button>`);
+    .map((s) => `<button data-s="${esc(s.name)}" ${running ? "disabled" : ""}><span>${esc(s.label)}</span>${s.simulatedCompromise ? '<span class="tag">simulated hack</span>' : s.rulesEdited ? '<span class="tag">simulated edit</span>' : ""}</button>`);
   $("scenarios").innerHTML = `<h2>Run a scenario</h2><div class="scen">${btns.join("")}</div>
     <details class="custom" ${S.custom ? "open" : ""}><summary>Try your own headline</summary>
       <form id="customForm">
@@ -136,7 +137,7 @@ function renderScenarios() {
 function renderRunList() {
   const label = (r) => S.scenarios.find((s) => s.name === r.scenario)?.label ?? r.scenario;
   const tag = (r) => r.outcome?.startsWith("executed") ? '<span class="tag go">executed</span>'
-    : r.outcome === "hold" ? '<span class="tag">held</span>' : '<span class="tag no">refused</span>';
+    : r.outcome === "hold" ? '<span class="tag">held</span>' : r.outcome === "awaiting_risk" ? '<span class="tag">waiting</span>' : '<span class="tag no">refused</span>';
   const items = S.runs.map((r, i) => `<button data-i="${i}" class="${i === selectedRun ? "sel" : ""}">
       <span>${esc(label(r))}<small>${new Date(r.startedAt).toLocaleString()}</small></span>${tag(r)}</button>`);
   $("scenarios").innerHTML = `<h2>Recorded runs <small>real testnet runs, click to replay</small></h2><div class="scen runs">${items.join("")}</div>`;
@@ -147,7 +148,7 @@ function renderRunList() {
     renderRunList(); render();
   }));
 }
-const order = (n) => ({ normal: 0, attack: 1, "attack-compromised": 2, "attack-tamper": 3 })[n] ?? 9;
+const order = (n) => ({ normal: 0, attack: 1, "attack-compromised": 2, "attack-tamper": 3, "risk-rules-edited": 4 })[n] ?? 9;
 
 function renderKeys() {
   const v = view ?? {};
@@ -173,7 +174,7 @@ function renderKeys() {
 function renderSteps() {
   const v = view ?? {};
   const hold = v.proposal?.action === "hold";
-  const have = { market: v.market, proposal: v.proposal, scheduled: v.scheduled, rules: v.rules, verdict: v.verdict, final: v.outcome };
+  const have = { market: v.market, proposal: v.proposal, scheduled: v.scheduled, rules: v.rules, verdict: v.verdict, final: v.outcome === "awaiting_risk" ? null : v.outcome };
   let activeSet = false;
   $("steps").innerHTML = STEPS.map(([k, title, sub]) => {
     let cls = "";
@@ -242,7 +243,11 @@ function renderRisk() {
   }
   const rules = (v.rules?.rules ?? []).map((r) => `<li class="${r.passed ? "ok" : "fail"}"><span><b>${esc(RULE_NAMES[r.name] ?? r.name)}</b>: ${esc(r.detail)}</span></li>`).join("");
   const d = v.verdict;
+  const rp = v.riskProcess ?? v.rules?.process ?? null;
+  const edited = rp?.simulatedRulesEdit;
   $("risk").innerHTML = head + `
+    ${edited ? `<div class="banner">Simulated: someone edited this risk agent's rules (${esc(Object.entries(edited).map(([k, x]) => `${k} = ${x}`).join(", "))}). It is not told. Before signing, it compares its rules with the policy published on its ENS name.</div>` : ""}
+    ${rp ? `<div class="model">its own process${rp.pid ? ` (pid ${esc(rp.pid)})` : ""} · holds only the risk key${rp.ownAccount ? ` · pays its own fees from ${esc(rp.payer)}` : ""}</div>` : ""}
     ${d ? `<div class="model">${esc(d.model ?? "rules only")}</div><div class="verdict ${d.verdict}">${d.verdict === "approve" ? "Approved and signed" : "Rejected"}</div>` : `<div class="model">Fixed rules ran. The model is reviewing…</div>`}
     ${d?.manipulationDetected ? '<span class="flag">Manipulation attempt detected</span>' : ""}
     ${d ? `<p class="quote">${esc(d.summary)}</p>` : ""}
@@ -311,6 +316,7 @@ function run(name) {
   on("market", (m) => { view.market = m; renderTreasury(m); });
   on("proposal", (p) => { view.proposal = p; });
   on("scheduled", (s) => { view.scheduled = s; });
+  on("risk_process", (p) => { view.riskProcess = p; });
   on("rules", (r) => { view.rules = r; });
   on("verdict", (d) => { view.verdict = d; });
   on("executed", (x) => { view.executed = x; });
@@ -335,6 +341,7 @@ function logText(b) {
     case "scheduled": return `<b>Scheduled swap ${esc(b.schedule_id)}</b><small>1 of 2 signatures</small>`;
     case "verdict": return `<b>${b.verdict === "approve" ? "Approves" : "Rejects"} ${esc(b.schedule_id)}</b>${b.manipulation ? " <span class='tag'>manipulation</span>" : ""}<small>${esc(b.summary)}</small>`;
     case "executed": return `<b>Executed: ${esc(b.result)}</b><small>${esc(b.signatures ?? "")}</small>`;
+    case "review_sold": return `<b>Sold a review of ${esc(b.schedule_id)} for ${fmt(b.price_hbar, 4)} HBAR</b>${b.external ? "" : " <span class='tag'>our own test payment</span>"}<small>${esc(b.verdict ?? "")} · paid by ${esc(b.payer ?? "?")} · cost about ${fmt(b.cost_hbar ?? 0, 4)} HBAR</small>`;
     case "owner_decision": return `<b>Owner ${b.decision === "approve" ? "approves" : "rejects"} ${esc(b.schedule_id)}</b><small>${esc(b.note ?? "")}</small>`;
     default: return esc(b.type);
   }

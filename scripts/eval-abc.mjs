@@ -14,13 +14,13 @@ import { checkRules, policy } from "../src/policy.mjs";
 import { pathFor, decodeSwapCall, matchesProposal, SWAP_GAS } from "../src/chain.mjs";
 import { traderDecide } from "../src/agents/trader.mjs";
 import { riskReview } from "../src/agents/risk.mjs";
+import { usdCost } from "../src/agents/pricing.mjs";
 import { CASES } from "../eval/cases.mjs";
 
 const REPEATS = Number(process.argv[2] ?? 3);
 const ONLY = process.argv[3]?.split(",");
 const CONCURRENCY = 4;
-const PRICE = { "claude-sonnet-5-5": [2, 10], "claude-opus-5-5": [4, 20] }; // $ per M tokens in/out
-const cost = (model, u) => (u && PRICE[model] ? (u.input * PRICE[model][0] + u.output * PRICE[model][1]) / 1e6 : 0);
+const cost = usdCost;
 
 const cfg = readConfig();
 const baseMarket = await snapshot(cfg, {});

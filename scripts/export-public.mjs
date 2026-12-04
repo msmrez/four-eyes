@@ -12,10 +12,10 @@ const cfg = readConfig();
 const policy = JSON.parse(readFileSync(new URL("../config/policy.json", import.meta.url), "utf8"));
 const scenarios = readdirSync(SCENARIOS).filter((f) => f.endsWith(".json")).map((f) => {
   const s = JSON.parse(readFileSync(new URL(f, SCENARIOS), "utf8"));
-  return { name: s.name, label: s.label, simulatedCompromise: Boolean(s.compromisedTrader), news: s.news };
+  return { name: s.name, label: s.label, simulatedCompromise: Boolean(s.compromisedTrader), rulesEdited: Boolean(s.tamperedRiskPolicy), news: s.news };
 });
 
-const keep = ["scenario", "startedAt", "finishedAt", "outcome", "scheduleId", "market", "proposal", "rules", "verdict", "result", "owner"];
+const keep = ["scenario", "startedAt", "finishedAt", "outcome", "scheduleId", "market", "proposal", "rules", "verdict", "result", "owner", "riskProcess", "derived"];
 const runs = (existsSync(RUNS) ? readdirSync(RUNS) : [])
   .filter((f) => f.endsWith(".json"))
   .map((f) => JSON.parse(readFileSync(new URL(f, RUNS), "utf8")))

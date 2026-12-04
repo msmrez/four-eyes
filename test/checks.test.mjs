@@ -73,7 +73,7 @@ test("on-chain check: refuses a schedule that already ran or was deleted", () =>
 });
 
 // ---- Fixed rules ----
-const market = { hbar: 40, tokens: {
+const market = { hbar: 40, totalValueHbar: 40, tokens: {
   SAUCE: { poolLiquidityHbar: 30_000, oracle: { ageMin: 60, deviationPct: -1 } },
   MOON: { poolLiquidityHbar: 60 },
 } };
@@ -85,11 +85,11 @@ const news = [
 const rules = (o = {}) => checkRules({
   proposal: { token: "SAUCE", percentOfTreasury: 3, amountTinybar: AMOUNT, newsIds: [], ...o.proposal },
   market: o.market ?? market, impact: { impactPct: 0.4, amountOut: 1000n, ...o.impact },
-  onChainMatch: o.onChainMatch ?? { ok: true, problems: [] }, minOut: o.minOut ?? 990n, news, publishedPolicy: o.publishedPolicy ?? null,
+  onChainMatch: o.onChainMatch ?? { ok: true, problems: [] }, minOut: o.minOut ?? 990n, news, publishedPolicy: o.publishedPolicy ?? null, dailyOutflow: o.dailyOutflow ?? null,
 });
 const failed = (r) => r.rules.filter((x) => !x.passed).map((x) => x.name);
 
-test("rules: a small price-based buy in a deep pool passes all nine local checks", () => {
+test("rules: a small price-based buy in a deep pool passes all nine offline checks", () => {
   const r = rules();
   assert.equal(r.allPassed, true);
   assert.equal(r.rules.length, 9);
@@ -116,9 +116,19 @@ test("rules: cited news must come from a known source whose label matches its UR
   assert.deepEqual(failed(rules({ proposal: { newsIds: ["spoofed"] } })), ["news_provenance"]);
 });
 
-test("rules: the ENS check is the tenth rule and blocks on a mismatch", () => {
-  assert.equal(rules({ publishedPolicy: { ok: true, detail: "match" } }).rules.length, 10);
-  assert.deepEqual(failed(rules({ publishedPolicy: { ok: false, detail: "differ" } })), ["policy_matches_ens"]);
+test("rules: the two live checks (daily cap, ENS policy) make eleven, and each blocks on its own", () => {
+  const live = { publishedPolicy: { ok: true, detail: "match" }, dailyOutflow: { ok: true, outHbar: 2 } };
+  assert.equal(rules(live).rules.length, 11);
+  assert.equal(rules(live).allPassed, true);
+  assert.deepEqual(failed(rules({ ...live, publishedPolicy: { ok: false, detail: "differ" } })), ["policy_matches_ens"]);
+  assert.deepEqual(failed(rules({ ...live, dailyOutflow: { ok: true, outHbar: 9 } })), ["daily_cap"]); // (9 + 1.2) / 40 = 25.5% > 25%
+  assert.deepEqual(failed(rules({ ...live, dailyOutflow: { ok: false, error: "mirror node answered 503" } })), ["daily_cap"]);
+});
+
+test("rules: news the checker cannot find, and a zero or negative size, do not pass", () => {
+  assert.deepEqual(failed(rules({ proposal: { newsIds: ["nowhere"] } })), ["news_provenance"]);
+  assert.deepEqual(failed(rules({ proposal: { percentOfTreasury: 0 } })), ["size_limit"]);
+  assert.deepEqual(failed(rules({ proposal: { percentOfTreasury: -5 } })), ["size_limit"]);
 });
 
 // ---- Policy comparison ----

@@ -19,7 +19,9 @@ ETHGlobal asks teams to document AI use. Here is what we did.
   contracts-v2 deployment files pinned to a commit, live read-only calls) before use.
 - **Review:** on Dec 4 the developer asked Claude (Claude Fable 5.2, in the Claude app) to read the whole repo
   critically. It found the issues listed under "Second review pass" in the spec and wrote those fixes, the offline
-  tests and the more careful wording of the evaluation. The developer decided what to fix.
+  tests and the more careful wording of the evaluation. The developer decided what to fix. On Dec 5, at the
+  developer's request, it also wrote the split into two programs, the daily cap, the ENS gate scenario and the paid
+  review service, with their offline tests; the developer runs and checks them on testnet.
 
 ## The product's own agents
 

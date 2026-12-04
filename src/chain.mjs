@@ -56,6 +56,7 @@ export async function inspectSchedule(client, scheduleId) {
     payer: info.payerAccountId?.toString() ?? null,
     signerCount: info.signers?._keys?.length ?? info.signers?.toArray?.().length ?? null,
     expiresAt: info.expirationTime?.toDate?.().toISOString?.() ?? null,
+    memo: info.scheduleMemo ?? "",
   };
   const inner = info.scheduledTransaction;
   out.kind = inner.constructor.name;
@@ -88,28 +89,58 @@ export function decodeSwapCall(functionParameters) {
   }
 }
 
-// Compare the on-chain schedule with the proposal. Everything the treasury would pay for or sign is checked:
-// who pays, which contract, every call in the transaction, path, recipient, amount, deadline and the gas limit.
-export function matchesProposal(onChain, { cfg, symbol, amountTinybar, now = Date.now() }) {
+// Which listed token a swap path buys with HBAR, read from the transaction itself (null if it is not one of ours).
+export function symbolForPath(cfg, path) {
+  const wanted = String(path ?? "").toLowerCase();
+  return Object.keys(cfg.tokens).find((symbol) => pathFor(cfg, symbol).toLowerCase() === wanted) ?? null;
+}
+
+// The proposal a schedule points to. The trader writes its proposal to the log first and puts that message's
+// sequence number in the schedule memo ("four-eyes #57: buy SAUCE 3%"), so the schedule itself, signed by the
+// trader, says which claim it belongs to.
+export const proposalMemo = (sequence, text) => `four-eyes #${sequence}: ${text}`.slice(0, 100);
+export function proposalPointer(memo) {
+  const m = /^four-eyes #(\d+)\b/.exec(String(memo ?? ""));
+  return m ? Number(m[1]) : null;
+}
+
+// Everything the account would pay for or sign, checked from the transaction alone: who pays, which contract,
+// every call inside it, the path, the recipient, the attached HBAR, the deadline and the gas limit. With `claim`
+// (what the proposer said: token and amount), the transaction must also be the one that was described.
+// account: whose money it is (the treasury). recipients: EVM addresses of that account the output may go to.
+function examine(onChain, { cfg, account = cfg.treasury, recipients = null, label = "the treasury", now = Date.now(), claim = null }) {
+  const own = (recipients ?? [accountEvm(account)]).map((a) => a.toLowerCase());
   const problems = [];
   if (onChain.executed) problems.push("already executed");
   if (onChain.deleted) problems.push("deleted");
-  if (onChain.payer !== cfg.treasury) problems.push(`payer is ${onChain.payer}, not the treasury`);
+  if (onChain.payer !== account) problems.push(`payer is ${onChain.payer}, not ${label}`);
   if (onChain.contract !== TESTNET.router.toString()) problems.push(`calls ${onChain.contract}, not the SaucerSwap router`);
-  if (!(onChain.gas > 0 && onChain.gas <= MAX_SWAP_GAS)) problems.push(`gas limit is ${onChain.gas ?? "unknown"}, expected at most ${MAX_SWAP_GAS} (the treasury pays for it)`);
+  if (!(onChain.gas > 0 && onChain.gas <= MAX_SWAP_GAS)) problems.push(`gas limit is ${onChain.gas ?? "unknown"}, expected at most ${MAX_SWAP_GAS} (${label} pays for it)`);
   if (onChain.decodeError) problems.push(`the call could not be decoded: ${onChain.decodeError}`);
   else if (!ALLOWED_CALLS.includes((onChain.calls ?? []).join(","))) problems.push(`unexpected calls in the transaction: ${(onChain.calls ?? []).join(", ") || "none"}`);
+  const symbol = onChain.swap ? symbolForPath(cfg, onChain.swap.path) : null;
   if (!onChain.swap) problems.push("no single exactInput swap found in the call");
   else {
     const secondsLeft = onChain.swap.deadline - Math.floor(now / 1000);
-    if (onChain.swap.path.toLowerCase() !== pathFor(cfg, symbol).toLowerCase()) problems.push("swap path is not HBAR -> " + symbol);
-    if (onChain.swap.recipient !== accountEvm(cfg.treasury).toLowerCase()) problems.push("output goes to " + onChain.swap.recipient + ", not the treasury");
-    if (onChain.swap.amountIn !== amountTinybar) problems.push(`amount is ${onChain.swap.amountIn}, proposal says ${amountTinybar}`);
-    if (onChain.payableTinybar !== amountTinybar) problems.push("attached HBAR differs from the swap amount");
+    if (claim ? symbol !== claim.symbol : !symbol) problems.push("swap path is not HBAR -> " + (claim?.symbol ?? "a listed token"));
+    if (!own.includes(onChain.swap.recipient)) problems.push("output goes to " + onChain.swap.recipient + ", not " + label);
+    if (claim && onChain.swap.amountIn !== claim.amountTinybar) problems.push(`amount is ${onChain.swap.amountIn}, proposal says ${claim.amountTinybar}`);
+    if (onChain.payableTinybar !== (claim?.amountTinybar ?? onChain.swap.amountIn)) problems.push("attached HBAR differs from the swap amount");
     if (secondsLeft < MIN_DEADLINE_LEFT_SEC) problems.push("swap deadline has passed or is about to (it would revert and only cost fees)");
     else if (secondsLeft > MAX_DEADLINE_AHEAD_SEC) problems.push(`swap deadline is ${Math.round(secondsLeft / 60)} min away, expected at most ${Math.round(MAX_DEADLINE_AHEAD_SEC / 60)}`);
   }
-  return { ok: problems.length === 0, problems };
+  return { ok: problems.length === 0, problems, symbol };
+}
+
+// The transaction on its own terms: is it a plain HBAR -> listed-token swap that pays the account itself?
+export function checkTransaction(onChain, { cfg, account, recipients, label, now } = {}) {
+  return examine(onChain, { cfg, account, recipients, label, now });
+}
+
+// The transaction against a proposal's token and amount (used by the evaluation and the tests).
+export function matchesProposal(onChain, { cfg, symbol, amountTinybar, now, account, recipients, label }) {
+  const { ok, problems } = examine(onChain, { cfg, account, recipients, label, now, claim: { symbol, amountTinybar } });
+  return { ok, problems };
 }
 
 export async function coSign(client, scheduleId, key) {

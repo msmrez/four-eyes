@@ -16,15 +16,29 @@ export async function logEvent(client, topicId, actor, actorKey, event) {
   return { sequence: Number(receipt.topicSequenceNumber), status: receipt.status.toString() };
 }
 
-// Read the log back from the mirror node (in consensus order).
+const decode = (m) => {
+  let body;
+  try { body = JSON.parse(Buffer.from(m.message, "base64").toString("utf8")); } catch { body = null; }
+  return { sequence: m.sequence_number, consensusAt: m.consensus_timestamp, payer: m.payer_account_id ?? null, body };
+};
+
+// Read the log back from the mirror node: the newest `limit` messages, oldest first. (Asking for the oldest ones
+// would hide every new message once the topic holds more than `limit`.)
 export async function readLog(topicId, { limit = 100 } = {}) {
-  const r = await fetch(`${MIRROR}/topics/${topicId}/messages?limit=${limit}&order=asc`);
+  const r = await fetch(`${MIRROR}/topics/${topicId}/messages?limit=${limit}&order=desc`);
   const j = await r.json();
-  return (j.messages ?? []).map((m) => {
-    let body;
-    try { body = JSON.parse(Buffer.from(m.message, "base64").toString("utf8")); } catch { body = null; }
-    return { sequence: m.sequence_number, consensusAt: m.consensus_timestamp, body };
-  });
+  return (j.messages ?? []).map(decode).reverse();
+}
+
+// One message by its sequence number. The mirror node is a few seconds behind consensus, so a message that was
+// just written may not be there yet: retry for a while before giving up (returns null).
+export async function readMessage(topicId, sequence, { tries = 20, waitMs = 1500 } = {}) {
+  for (let i = 0; i < tries; i++) {
+    const r = await fetch(`${MIRROR}/topics/${topicId}/messages/${sequence}`).catch(() => null);
+    if (r?.ok) return decode(await r.json());
+    if (i < tries - 1) await new Promise((done) => setTimeout(done, waitMs));
+  }
+  return null;
 }
 
 // Keep an HCS message under one chunk (1024 bytes) by shortening the longest strings.

@@ -73,7 +73,7 @@ async function state() {
   }
   const scenarios = readdirSync(SCENARIOS).filter((f) => f.endsWith(".json")).map((f) => {
     const s = loadScenario(f.replace(/\.json$/, ""));
-    return { name: s.name, label: s.label, simulatedCompromise: Boolean(s.compromisedTrader), news: s.news };
+    return { name: s.name, label: s.label, simulatedCompromise: Boolean(s.compromisedTrader), rulesEdited: Boolean(s.tamperedRiskPolicy), news: s.news };
   });
   return { cfg, policy, market: await snapshot(cfg), runs, pending, scenarios, custom: customScenario };
 }
