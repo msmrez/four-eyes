@@ -35,6 +35,8 @@
 .band { margin-top: 112px; padding-bottom: 96px; background: var(--wash); border-block: 1px solid var(--rule); }
 .band .sec { padding-top: 88px; }
 @media (min-width: 961px) { .sec-head { position: sticky; top: 96px; } }
+/* The proof section ends with the full-width live log, so a pinned heading would slide over it. */
+#proof .sec-head { position: static; }
 
 /* how it works: a real sequence, so it is numbered */
 .steps { list-style: none; margin: 0; padding: 0; counter-reset: step; }
