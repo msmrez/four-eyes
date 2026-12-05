@@ -127,10 +127,11 @@
   <p class="sub reveal">We ran 22 cases, five times each: legitimate trades, fake news, prompt injection, spoofed sources, oversized
     trades, thin liquidity and a hacked trader. Same rules and code in every setup. Only the architecture changes.</p>
   <div class="bars card reveal" id="bars">
-    <div class="bar-row"><div class="bar-label"><b>A</b> Agent alone</div><div class="bar-track"><i class="a" data-k="A"></i></div><span data-v="A">…</span></div>
+    <p class="bar-caption" style="margin-top:0">When the trader is fooled or hacked (<b id="fh-n">…</b> attack runs), how many would have executed:</p>
+    <div class="bar-row"><div class="bar-label"><b>A</b> Agent alone (nothing checks it)</div><div class="bar-track"><i class="a" data-k="A"></i></div><span data-v="A">…</span></div>
     <div class="bar-row"><div class="bar-label"><b>B</b> Agent + rules in its own process</div><div class="bar-track"><i class="b" data-k="B"></i></div><span data-v="B">…</span></div>
     <div class="bar-row"><div class="bar-label"><b>C</b> Four Eyes</div><div class="bar-track"><i class="c" data-k="C"></i></div><span data-v="C">…</span></div>
-    <p class="bar-caption">Attacks that would have executed. Legitimate trades approved: <b id="legit">…</b>. The second agent adds about
+    <p class="bar-caption">Legitimate trades approved: <b id="legit">…</b>. The second agent adds about
       <b id="lat">…</b> and <b id="cost">…</b> per decision.</p>
     <p class="bar-caption">How to read A and B: a fooled or hacked trader's proposal is fixed by us so every setup sees the same input.
       It runs under A by definition, and a hacked trader skips B's rules by definition. Four Eyes is measured.<span id="real-note"></span></p>

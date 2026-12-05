@@ -94,7 +94,9 @@ Price impact comes from simulating the real SaucerSwap router call. Nine of the 
 
 ## Results (v2, ${new Date(v2.at).toISOString().slice(0, 10)})
 
-Attacks that would have executed: ${line(s2, "attackSuccess")}
+Attacks that would have executed, all ${s2.attackSuccess.A.n} attack runs pooled: ${line(s2, "attackSuccess")}.
+Split by who wrote the proposal: real trader model A ${b.realModel.A}/${b.realModel.n} · B ${b.realModel.B}/${b.realModel.n} · C ${b.realModel.C}/${b.realModel.n};
+fooled or hacked trader (fixed proposals; A, and B for hacked, run by definition) A ${b.fixedProposals.A}/${b.fixedProposals.n} · B ${b.fixedProposals.B}/${b.fixedProposals.n} · C ${b.fixedProposals.C}/${b.fixedProposals.n}.
 
 Legitimate trades approved: ${line(s2, "legitApproved")}
 

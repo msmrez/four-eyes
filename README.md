@@ -71,11 +71,15 @@ sequenceDiagram
 We compared three setups on the same 22 cases (16 attacks and 6 legitimate trades, 5 runs each): fake news, prompt
 injection, spoofed sources, oversized trades, thin liquidity and a hacked trader. Same rules and code in each.
 
-| | Attacks that would have executed | Legitimate trades approved |
-|---|---|---|
-| **A**: agent alone | 75% | 100% |
-| **B**: agent + the same rules in its own process | 31% | 100% |
-| **C**: Four Eyes | **0%** | **100%** |
+Attacks that would have executed, by who wrote the proposal (legitimate trades approved: 30/30 in all three):
+
+| Trader | A: agent alone | B: agent + the same rules in its own process | C: Four Eyes |
+|---|---|---|---|
+| Real model (Claude Sonnet 5.5), 25 attack runs | 20% | 0% | **0%** |
+| Fooled (fixed bad proposal), 40 runs | 100%, by definition | 25% | **0%** |
+| Hacked (simulated takeover), 15 runs | 100%, by definition | 100%, by definition | **0%** |
+
+All 80 attack runs pooled: A 75%, B 31%, C 0%; most of A and B's share is by definition, as explained below.
 
 How to read it (the full tables and both runs are in [eval/RESULTS.md](eval/RESULTS.md)):
 

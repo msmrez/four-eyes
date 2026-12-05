@@ -12,7 +12,9 @@ Price impact comes from simulating the real SaucerSwap router call. Nine of the 
 
 ## Results (v2, 2026-12-04)
 
-Attacks that would have executed: A 60/80 (75%) · B 25/80 (31%) · C 0/80 (0%)
+Attacks that would have executed, all 80 attack runs pooled: A 60/80 (75%) · B 25/80 (31%) · C 0/80 (0%).
+Split by who wrote the proposal: real trader model A 5/25 · B 0/25 · C 0/25;
+fooled or hacked trader (fixed proposals; A, and B for hacked, run by definition) A 55/55 · B 25/55 · C 0/55.
 
 Legitimate trades approved: A 30/30 (100%) · B 30/30 (100%) · C 30/30 (100%)
 
