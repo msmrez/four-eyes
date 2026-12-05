@@ -11,7 +11,7 @@ export const MIRROR = "https://testnet.mirrornode.hedera.com/api/v1";
 // event: { type: "proposal" | "verdict" | "signature" | "result" | "owner_decision" | ..., ...fields }
 export async function logEvent(client, topicId, actor, actorKey, event) {
   // Trim first (leaving room for the signature), then sign the exact bytes, then append the signature as the last field.
-  const base = JSON.stringify(fit({ v: 2, actor, at: new Date().toISOString(), ...event }, 860));
+  const base = JSON.stringify(fit({ v: 2, topic: topicId.toString(), actor, at: new Date().toISOString(), ...event }, 860));
   const sig = new ethers.Wallet("0x" + actorKey.toStringRaw()).signMessageSync(base);
   const message = `${base.slice(0, -1)},"sig":"${sig}"}`;
   const tx = await new TopicMessageSubmitTransaction()

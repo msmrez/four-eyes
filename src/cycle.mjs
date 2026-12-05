@@ -70,7 +70,8 @@ export async function runCycle(scenarioName, { log = console.log, emit = () => {
     const world = { name: scenario.name, priceChange24hPct: scenario.priceChange24hPct, news: scenario.news };
     let review;
     try {
-      review = await requestReview({ scheduleId, proposal, world }, { log, emit });
+      const claim = { token: proposal.token, percentOfTreasury: proposal.percentOfTreasury, amountTinybar: proposal.amountTinybar, newsIds: proposal.newsIds, reasoning: proposal.reasoning };
+      review = await requestReview({ scheduleId, proposal: claim, world }, { log, emit });
     } catch (e) {
       log(`Risk agent unavailable: ${e.message}. The trade waits with 1 signature.`);
       return finish(record, "awaiting_owner");

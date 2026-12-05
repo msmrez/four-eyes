@@ -58,9 +58,9 @@ sequenceDiagram
   with 1 signature: the owner can complete it with key 3, or delete it on the spot (Reject uses a separate cancel key
   that is not on the treasury, so it can stop trades but never move funds).
 - **Every step** (proposal, schedule, verdict, result, owner decision) goes to an HCS topic that only the three actors
-  can write to. Each message carries its author's own signature (EIP-191, with the same key the author holds on the
-  treasury) and a SHA-256 of the full record, so anyone can check who wrote it: the page recovers each signer in the
-  browser and compares it with the address on that actor's ENS name.
+  can write to. Since message #53, each one also carries its author's own signature (EIP-191, with the same key the
+  author holds on the treasury, bound to the topic) and a SHA-256 of the full record, so anyone can check who wrote it:
+  the public page recovers each signer in the browser and compares it with the address on that actor's ENS name.
 
 ## Measured, not claimed
 
@@ -94,8 +94,9 @@ Full tables, caveats and both runs: [eval/RESULTS.md](eval/RESULTS.md). Reproduc
 1. **The check is not in the agent's process.** Most "agent guardrails" are code next to the agent. Here, a trade
    physically needs a second key held by a different agent with different rules. The trader, the risk agent and the
    owner run as three separate processes, and each loads only its own key file. The risk agent gets only the schedule
-   ID, the trader's claim and the cited news, and reads everything else itself. A fooled or hacked trader cannot move
-   money alone, because the network won't let it.
+   ID, the trader's claim and the cited news, and reads the rest itself: the size comes from the transaction on Hedera
+   and its own treasury snapshot, not from the claim. A fooled or hacked trader cannot move money alone, because the
+   network won't let it.
 2. **The checker reads the chain, not the trader's story.** In our quiet-attack test, a hacked trader proposes a
    harmless 3% buy but the transaction it puts on Hedera sends the output to a burn address. Every other rule passes.
    The risk agent catches it because it decodes the scheduled transaction itself.
@@ -209,7 +210,7 @@ agent running: `node src/risk-service.mjs`), and `node scripts/owner.mjs approve
 |---|---|---|---|
 | Trader + page (`src/server.mjs`) | `trader.env` | trader, cancel | the risk agent: schedule ID, claimed proposal, cited news |
 | Risk agent (`src/risk-service.mjs`) | `risk.env` | risk | Hedera, mirror node, router, oracle, ENS: reads everything itself |
-| Owner (`src/owner-service.mjs`) | `owner.env` | owner, cancel | called by the browser only; the trader process has no route to it |
+| Owner (`src/owner-service.mjs`) | `owner.env` | owner, cancel | the browser (the trader's code never calls it); approves only swaps that pay back into the treasury |
 
 ## Demo shortcuts (honest list)
 
@@ -217,11 +218,14 @@ agent running: `node src/risk-service.mjs`), and `node scripts/owner.mjs approve
 - The 24h price change comes from the scenario file; testnet has no meaningful price history.
 - The news feed is ours ([scenarios/](scenarios/)).
 - The "hacked trader" scenarios replace the trader's model output with a fixed proposal. They are labelled in the log.
-- The three processes run on one demo machine. Each loads only its own key file, so a trader process that is fooled
-  or taken over (a bad plugin, an injected tool call) holds no other treasury key and has no route to the owner. Someone
-  who controls the whole machine would hold all three, which is why in production each agent runs on its own host (or
-  an HSM) and the owner signs in their own wallet. All three listen on 127.0.0.1 only; the owner process accepts JSON
-  from the local page's origin only. The setup and eval scripts still read `agents.env` with every key.
+- The three processes run on one demo machine, as one OS user. Each loads only its own key file, so no process has two
+  treasury keys in memory and the trader's code has no path to sign as the risk agent or the owner. This is separation
+  by process and key file, not by OS privilege: code that takes over the trader process could read the other key files
+  or call the owner process (which still approves only swaps that pay back into the treasury). That is why in
+  production each agent runs on its own host (or an HSM) and the owner signs in their own wallet. All three listen on
+  127.0.0.1 only and check the Host header; browsers can reach the owner process only from the local page. The setup
+  and eval scripts still read `agents.env` with every key. On the local page the trader process serves the log view,
+  so check signatures on the public site or against the mirror node.
 - The cancel key must sign each proposal (a Hedera rule for a schedule's admin key), so the proposing process holds it.
   It is not a treasury key: a stolen cancel key can only cancel proposals.
 - ENS is on Sepolia (where the ENSv2 beta lives); the treasury is on Hedera testnet. The link between them is the shared

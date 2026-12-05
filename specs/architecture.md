@@ -162,13 +162,18 @@ An outside review found five claims that were ahead of the code. Each is now fix
   (`trader.env`: trader, cancel), risk agent (`src/risk-service.mjs`, `risk.env`: risk), owner (`src/owner-service.mjs`,
   `owner.env`: owner, cancel). No process holds two treasury keys. The fee payer (`hedera.env`) is not a treasury key.
   The risk agent receives only the schedule ID, the claimed proposal and the cited news (plus the scenario's 24h change),
-  and reads the treasury, the schedule, the router price, the oracle and the ENS policy itself. If it is down, the trade
-  waits with 1 signature. The page's owner buttons call the owner process from the browser (CORS: the local page's
-  origin only); the trader process has no route to it. Limit: one machine; production = separate hosts or HSMs.
+  and reads the treasury, the schedule, the router price, the oracle and the ENS policy itself; the size it checks is
+  the on-chain amount over its own treasury value (the claim must agree within 0.5 points). One review per schedule
+  (`data/risk-reviewed.json`). If it is down, the trade waits with 1 signature. The page's owner buttons call the owner
+  process from the browser (CORS: the local page's origin only); the trader's code never calls it, and the owner process
+  approves only a schedule paid by the treasury, on the router, with the output to the treasury. Limit: one machine and
+  one OS user, so this is process and key-file separation, not OS isolation; production = separate hosts or HSMs.
+  Follow-up review (same day) found the size cap still used the claim and a body-parse crash path; both fixed, plus
+  Host checks on all three processes and no `/api/run` from other sites (`Sec-Fetch-Site`).
 - **Eval headline.** "Agent alone executed 75%" counted fixed and hacked proposals that run under A by construction.
   Now reported by who wrote the proposal: real model A 5/25, B 0/25, C 0/25; fooled B 10/40, C 0/40; hacked C 0/15.
 - **ENS policy check.** The comparison used `JSON.stringify(o, sortedTopLevelKeys)`, which drops every nested key, so
-  the `oracle` settings were never compared. Now a recursive canonical form; a nested change fails the rule (tested),
+  the `oracle` settings were never compared. Now a recursive canonical form; a nested change fails the rule (checked by hand),
   and the published record still matches.
 - **Log attribution.** The submit key is 1 of 3 and the mirror node does not show who signed, so `actor` was
   self-declared. Since HCS #53 every message (v2) carries an EIP-191 signature by the author's own key over the exact

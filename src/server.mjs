@@ -1,6 +1,7 @@
 // Trader process + local page: live runs (server-sent events) and the HCS log. Holds the trader key and the cancel
 // key only. The risk agent (src/risk-service.mjs) and the owner (src/owner-service.mjs) are separate processes with
-// their own keys; the page's owner buttons talk to the owner process directly. Binds to 127.0.0.1 only.
+// their own keys; the page's owner buttons talk to the owner process directly (this process's code never does).
+// Binds to 127.0.0.1 only.
 import { createServer } from "node:http";
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { extname } from "node:path";
@@ -84,7 +85,8 @@ async function body(req) {
 }
 
 const server = createServer(async (req, res) => {
-  const url = new URL(req.url, `http://${req.headers.host}`);
+  const url = new URL(req.url, `http://127.0.0.1:${PORT}`);
+  if (![`127.0.0.1:${PORT}`, `localhost:${PORT}`].includes(req.headers.host)) { res.writeHead(421); return res.end(); }
   try {
     if (url.pathname === "/api/state") return json(res, 200, await state());
     if (url.pathname === "/api/log") return json(res, 200, (await readLog(readConfig().auditTopic, { limit: 100 })).reverse());
@@ -108,6 +110,8 @@ const server = createServer(async (req, res) => {
       }
       return json(res, 200, { ok: true, scenario: customScenario });
     }
+    // Runs sign real (testnet) transactions: only from this page or a command line, never from another site.
+    if (url.pathname === "/api/run" && !["same-origin", "none", undefined].includes(req.headers["sec-fetch-site"])) return json(res, 403, { error: "forbidden" });
     if (url.pathname === "/api/run" && url.searchParams.get("scenario") === "custom") {
       if (!customScenario) return json(res, 400, { error: "no custom headline yet" });
       return sse(req, res, "custom", customScenario);
