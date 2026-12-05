@@ -238,3 +238,28 @@ Status when written: offline tests only (`npm test`, 53 tests), not yet run on t
   arbitrary schedule could do more than move funds). The owner can still overrule the risk agent; the decision is
   logged with what the transaction does (token, amount, recipient) and how it differs from a plain swap.
 - The pages no longer show a red "not a treasury key" when the mirror node or the ENS lookup simply did not answer.
+
+## Pages redesigned (2026-12-05)
+Status when written: rendered in headless Chrome (desktop and phone widths) with the recorded runs in
+`web/state.json`, the site's Content-Security-Policy header, and stand-in answers for the mirror node and ENS.
+Not yet looked at on the deployed site. No agent, rule or server logic changed, except that the local server now
+serves `.png`.
+
+- One picture carries both pages: the scheduled swap drawn as a payment order with a signature line per treasury
+  key (`web/slip.js`). A key that signed shows the agent's ENS name in pen, a refusal is a stamp with the date, the
+  owner's rejection is written in red. The overview shows three recorded runs this way (a fourth, the edited-rules
+  run, appears once one is recorded); the live view uses the same slip as its middle column, and it replaces the
+  old "Keys on the account" panel.
+- The overview (`web/index.html`) is rewritten around one sentence and one action. New sections: the eleven checks
+  with the limits read from the exported policy, paid reviews, a section for judges (what is used from Hedera and
+  ENS, what is simulated, how AI was used, where the code is) and questions with their limits. The recorded-runs
+  table, the checks' numbers and the test figures are read from `state.json` and `eval-summary.json`; the HTML
+  holds a copy so the page reads the same before the scripts run.
+- The live view (`web/app.html`): scenario list and treasury on the left, then trader, slip and risk agent side by
+  side. `/app#<schedule id>` opens that recorded run, so the overview's main button lands on the refused trade.
+  Problems are shown on the page (a rejected headline, a failed owner decision, a run that stopped) and no longer
+  in browser dialogs. Progress steps say what happened ("3 of 7 failed", "never ran: the owner rejected it").
+- Still no inline styles or scripts, so the existing CSP holds. Fonts come from Google Fonts as before (other
+  families). `test/pages.test.mjs` checks that, checks that the slip escapes what it is given, that the HTML copy
+  of the first slip matches what the script draws, and that the deploy script copies every file the pages load.
+- New files to deploy: `web/slip.js`, `web/og.png` (the link preview). `deploy/deploy-landing.sh` copies them.

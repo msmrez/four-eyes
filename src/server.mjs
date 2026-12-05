@@ -13,7 +13,7 @@ const PORT = Number(process.env.PORT ?? 8787);
 const WEB = new URL("../web/", import.meta.url);
 const RUNS = new URL("../data/runs/", import.meta.url);
 const SCENARIOS = new URL("../scenarios/", import.meta.url);
-const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".json": "application/json" };
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".json": "application/json" };
 
 let busy = false;
 let customScenario = null; // a judge's own headline, kept in memory only (never exported)

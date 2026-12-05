@@ -14,7 +14,7 @@ log, and each agent has an ENS name whose address is the same key it signs with 
 Built at ETHGlobal Agentic Markets (Dec 3–6, 2026). Everything below runs on Hedera testnet and the ENSv2 beta on
 Sepolia, and every claim links to something you can check.
 
-![The Four Eyes page: a hacked trader proposes a small buy, but the transaction it put on Hedera pays a burn address. The risk agent refuses; the swap waits with 1 of 2 signatures.](docs/page.jpg)
+![The Four Eyes replay page: a hacked trader proposes a small buy, but the transaction it put on Hedera pays a burn address. The risk agent refuses, and the swap never gets its second signature.](docs/page.jpg)
 
 ## The problem
 
@@ -231,8 +231,8 @@ Three things to try:
   risk agent as a separate process for each proposal.)
 - **The ENS gate.** `node scripts/risk-agent.mjs --check-policy` compares this agent's rules with the policy on
   `risk.foureyes.eth`; no key needed. Change a number in `config/policy.json` and the risk agent refuses every
-  trade, naming the value; `node scripts/publish-policy.mjs` makes it sign again. On the page, the scenario "The
-  risk agent's rules are edited" shows the same refusal in one click.
+  trade, naming the value; `node scripts/publish-policy.mjs` makes it sign again. On the page, the scenario "Edited
+  rules" shows the same refusal in one click.
 - **A paid review.** `node scripts/review-service.mjs`, then `node scripts/buy-review.mjs <scheduleId>`: the buyer
   gets "402 Payment Required", signs an HBAR payment, gets the signed assessment and checks the signer against ENS.
   `HOST=0.0.0.0` makes the service reachable by other machines (put TLS in front of it).
@@ -316,7 +316,8 @@ and `node scripts/owner.mjs approve|reject <scheduleId>`.
 - [src/policy.mjs](src/policy.mjs) + [config/policy.json](config/policy.json): the fixed rules
 - [src/chain.mjs](src/chain.mjs): scheduled swap, on-chain inspection, co-signing
 - [src/ens/](src/ens/): ENSv2 calls (ABIs pinned from ensdomains/contracts-v2 deployments)
-- [src/server.mjs](src/server.mjs) + [web/](web/): the page
+- [src/server.mjs](src/server.mjs) + [web/](web/): the pages. `index.html` is the overview, `app.html` the live view and replay,
+  and `slip.js` draws the scheduled swap with its three signature lines on both
 - [test/](test/): offline tests for the rules, the on-chain check, the risk agent and the paid review round trip (`npm test`)
 - [specs/architecture.md](specs/architecture.md): the design and every test result with IDs
 

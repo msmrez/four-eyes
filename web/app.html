@@ -3,46 +3,55 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Four Eyes · Live demo</title>
+<title>Four Eyes: watch a trade get its second signature</title>
+<meta name="description" content="Step through real Hedera testnet runs of Four Eyes: the trader's proposal, the risk agent's checks, the signature or the refusal, and the owner's decision.">
+<meta name="theme-color" content="#ffffff">
 <link rel="icon" href="eyes.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Courier+Prime:wght@400;700&family=Homemade+Apple&family=La+Belle+Aurore&family=Nothing+You+Could+Do&family=Schibsted+Grotesk:wght@400..900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="base.css">
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
-<nav class="nav">
+<header class="nav">
   <div class="wrap wide">
-    <a class="logo" href="/"><img src="eyes.svg" alt="">Four Eyes <span class="badge">live demo</span></a>
-    <div class="chips" id="chips"></div>
+    <a class="logo" href="/"><img src="eyes.svg" alt="" width="28" height="28">Four Eyes</a>
+    <span class="mode" id="mode">Live demo</span>
+    <div class="refs" id="chips"></div>
+    <a class="back" href="/">Overview</a>
   </div>
-</nav>
+</header>
 
-<main class="wrap wide">
-  <section class="top">
-    <div class="card panel" id="treasury"><h2>Treasury</h2><div class="loading">Loading…</div></div>
-    <div class="card panel" id="scenarios"><h2>Run a scenario</h2></div>
-    <div class="card panel" id="keys"><h2>Keys on the account</h2></div>
-  </section>
+<main class="wrap wide app">
+  <p class="notice" id="notice" hidden><b>Read-only replay.</b> These are real runs on Hedera testnet, recorded with every signature and log entry. The treasury balance and the public log are live. Starting a run needs the agents' keys, so that happens on our machine.</p>
+  <p class="error" id="error" role="alert" hidden></p>
 
-  <ol class="steps" id="steps"></ol>
+  <aside class="rail">
+    <section id="scenarios"><h2>Run a scenario</h2></section>
+    <section id="treasury"><h2>Treasury</h2><p class="empty">Loading…</p></section>
+  </aside>
 
-  <section class="trade">
-    <div class="col card panel" id="trader"><h2><span class="who t">Trader agent</span></h2><div class="empty">No trade yet.</div></div>
-    <div class="col card panel" id="hedera"><h2><span class="who h">On Hedera</span></h2><div class="empty">Nothing waiting.</div></div>
-    <div class="col card panel" id="risk"><h2><span class="who r">Risk agent</span></h2><div class="empty">Nothing to review.</div></div>
-  </section>
+  <div class="stage">
+    <ol class="route" id="steps" aria-label="Where this trade is"></ol>
 
-  <section class="owner card" id="owner" hidden></section>
+    <section class="trade" aria-label="The trade">
+      <div class="col" id="trader"><h2>Trader agent</h2><p class="empty">No trade yet.</p></div>
+      <div class="col" id="hedera"><h2>On Hedera</h2></div>
+      <div class="col" id="risk"><h2>Risk agent</h2><p class="empty">Nothing to review.</p></div>
+    </section>
 
-  <section class="bottom">
-    <div class="card panel" id="news"><h2>News the trader sees</h2></div>
-    <div class="card panel" id="log"><h2>Public log <small>Hedera Consensus Service</small></h2><ol class="log" id="logrows"></ol></div>
-  </section>
+    <section class="decision" id="owner" hidden></section>
+
+    <section class="bottom">
+      <div id="news"><h2>News the trader sees</h2></div>
+      <div id="log"><h2>Public log <small>read from the Hedera Consensus Service</small></h2><div class="ledger"><ol id="logrows"><li class="muted">Reading the log…</li></ol></div></div>
+    </section>
+  </div>
 </main>
-<script src="vendor/ethers.umd.min.js"></script>
-<script src="ens.js"></script>
-<script src="app.js"></script>
+<script src="vendor/ethers.umd.min.js" defer></script>
+<script src="ens.js" defer></script>
+<script src="slip.js" defer></script>
+<script src="app.js" defer></script>
 </body>
 </html>

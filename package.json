@@ -18,6 +18,6 @@
   "scripts": {
     "start": "node src/server.mjs",
     "cycle": "node scripts/run-cycle.mjs",
-    "test": "node --test test/checks.test.mjs test/risk-side.test.mjs test/review-service.test.mjs test/log-and-owner.test.mjs"
+    "test": "node --test test/checks.test.mjs test/risk-side.test.mjs test/review-service.test.mjs test/log-and-owner.test.mjs test/pages.test.mjs"
   }
 }
