@@ -10,6 +10,9 @@ import { snapshot } from "./market.mjs";
 import { policy } from "./policy.mjs";
 import { readConfig } from "./lib/config.mjs";
 import { readLog, MIRROR } from "./lib/audit.mjs";
+import { keepAlive } from "./lib/http.mjs";
+
+keepAlive("trader");
 
 const PORT = Number(process.env.PORT ?? 8787);
 const WEB = new URL("../web/", import.meta.url);
@@ -85,9 +88,9 @@ async function body(req) {
 }
 
 const server = createServer(async (req, res) => {
-  const url = new URL(req.url, `http://127.0.0.1:${PORT}`);
   if (![`127.0.0.1:${PORT}`, `localhost:${PORT}`].includes(req.headers.host)) { res.writeHead(421); return res.end(); }
   try {
+    const url = new URL(req.url, `http://127.0.0.1:${PORT}`);
     if (url.pathname === "/api/state") return json(res, 200, await state());
     if (url.pathname === "/api/log") return json(res, 200, (await readLog(readConfig().auditTopic, { limit: 100 })).reverse());
     if (url.pathname === "/api/custom" && req.method === "POST") {

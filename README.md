@@ -42,7 +42,7 @@ sequenceDiagram
     else reject
         O->>H: Owner decides: sign with key 3, or let it expire
     end
-    T-->>H: every step logged to HCS, signed by the actor
+    T-->>H: every step logged to HCS (signed by its actor from #53)
 ```
 
 - **Trader** (Claude Sonnet 5.5) reads prices and news and proposes a buy or holds. It is told it doesn't enforce
