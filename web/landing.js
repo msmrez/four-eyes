@@ -171,8 +171,11 @@ loadIds();
 async function loadBars() {
   try {
     const s = (await (await fetch("eval-summary.json", { cache: "no-cache" })).json()).v2;
+    // Bars: the fooled or hacked trader (fixed proposals), where the checkers differ. The real-model runs are in the note.
+    const fp = s.breakdown?.fixedProposals;
+    if (fp) $("fh-n").textContent = fp.n;
     for (const k of ["A", "B", "C"]) {
-      const { k: hit, n } = s.attackSuccess[k];
+      const hit = fp ? fp[k] : s.attackSuccess[k].k, n = fp ? fp.n : s.attackSuccess[k].n;
       const p = n ? Math.round((100 * hit) / n) : 0;
       document.querySelector(`[data-v="${k}"]`).textContent = `${p}%`;
       setTimeout(() => (document.querySelector(`[data-k="${k}"]`).style.width = `${p}%`), 300);
