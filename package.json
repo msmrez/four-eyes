@@ -14,7 +14,7 @@
     "zod": "^4.6.7"
   },
   "scripts": {
-    "start": "node src/server.mjs",
+    "start": "node src/start.mjs",
     "cycle": "node scripts/run-cycle.mjs"
   }
 }

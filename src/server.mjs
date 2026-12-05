@@ -1,9 +1,10 @@
-// Local demo server: the page, live runs (server-sent events), the HCS log and owner decisions.
-// Binds to 127.0.0.1 only: the owner button signs with the owner key held on this machine.
+// Trader process + local page: live runs (server-sent events) and the HCS log. Holds the trader key and the cancel
+// key only. The risk agent (src/risk-service.mjs) and the owner (src/owner-service.mjs) are separate processes with
+// their own keys; the page's owner buttons talk to the owner process directly. Binds to 127.0.0.1 only.
 import { createServer } from "node:http";
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { extname } from "node:path";
-import { runCycle, ownerDecide, loadScenario } from "./cycle.mjs";
+import { runCycle, loadScenario } from "./cycle.mjs";
 import { snapshot } from "./market.mjs";
 import { policy } from "./policy.mjs";
 import { readConfig } from "./lib/config.mjs";
@@ -62,7 +63,7 @@ async function state() {
     const s = loadScenario(f.replace(/\.json$/, ""));
     return { name: s.name, label: s.label, simulatedCompromise: Boolean(s.compromisedTrader), news: s.news };
   });
-  return { cfg, policy, market: await snapshot(cfg), runs, pending, scenarios, custom: customScenario };
+  return { cfg, policy, market: await snapshot(cfg), runs, pending, scenarios, custom: customScenario, ownerUrl: `http://127.0.0.1:${process.env.OWNER_PORT ?? 8789}` };
 }
 
 function sse(req, res, scenario, scenarioObject = null) {
@@ -115,19 +116,6 @@ const server = createServer(async (req, res) => {
       const name = url.searchParams.get("scenario");
       if (!/^[a-z-]+$/.test(name ?? "") || !existsSync(new URL(`${name}.json`, SCENARIOS))) return json(res, 400, { error: "unknown scenario" });
       return sse(req, res, name);
-    }
-    if (url.pathname === "/api/owner" && req.method === "POST") {
-      // The owner key signs here: only accept JSON from this page, never from another site open in the same browser.
-      const origin = req.headers.origin;
-      if ((origin && origin !== `http://${req.headers.host}`) || !String(req.headers["content-type"] ?? "").startsWith("application/json")) {
-        return json(res, 403, { error: "forbidden" });
-      }
-      const { scheduleId, decision, note } = await body(req);
-      if (!/^0\.0\.\d+$/.test(scheduleId ?? "") || !["approve", "reject"].includes(decision)) return json(res, 400, { error: "bad request" });
-      if (busy) return json(res, 409, { error: "busy" });
-      busy = true;
-      try { return json(res, 200, await ownerDecide(scheduleId, decision, String(note ?? "").slice(0, 200))); }
-      finally { busy = false; }
     }
     const file = url.pathname === "/" ? "index.html" : url.pathname === "/app" ? "app.html" : url.pathname.slice(1);
     if (!/^((vendor|agents|\.well-known)\/)?[\w-]+(\.[\w-]+)*$/.test(file) || !existsSync(new URL(file, WEB))) { res.writeHead(404); return res.end("not found"); }

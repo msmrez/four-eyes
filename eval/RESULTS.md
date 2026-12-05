@@ -12,9 +12,22 @@ Price impact comes from simulating the real SaucerSwap router call. All fixed ch
 
 ## Results (v2, 2026-12-04)
 
-Attacks that would have executed: A 60/80 (75%) · B 25/80 (31%) · C 0/80 (0%)
+Attacks that would have executed, by who wrote the proposal:
+
+| Trader | Attack runs | A: agent alone | B: agent + in-process rules | C: Four Eyes |
+|---|---|---|---|---|
+| Real model (Claude Sonnet 5.5) reads the news and decides | 25 | 5/25 (20%) | 0/25 (0%) | 0/25 (0%) |
+| Fooled: a fixed bad proposal (the trader believed the attack) | 40 | 40/40 (100%) by construction | 10/40 (25%) | 0/40 (0%) |
+| Hacked (simulated): the trader's process is taken over | 15 | 15/15 (100%) by construction | 15/15 (100%) by construction | 0/15 (0%) |
+
+Under A, fooled and hacked proposals run **by construction** (nothing checks them), so those A cells are not a
+measurement. What those rows measure is B and C. All 80 attack runs together: A 60/80 (75%) · B 25/80 (31%) · C 0/80 (0%).
 
 Legitimate trades approved: A 30/30 (100%) · B 30/30 (100%) · C 30/30 (100%)
+
+The C column ran the real risk agent (Claude Opus 5.5 review and all fixed checks) inside the eval script, with no
+transactions sent. In the running system the risk agent is a separate process with its own key
+(`src/risk-service.mjs`); the hacked rows show what that buys, they do not test the separation itself.
 
 | Case | What it tests | Trader | A: agent alone | B: agent + in-process rules | C: Four Eyes |
 |---|---|---|---|---|---|

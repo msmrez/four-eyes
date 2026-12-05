@@ -66,7 +66,9 @@ function finalize(rules, llm, r) {
     failedRules: failed.map((x) => `${x.name}: ${x.detail}`),
     manipulationDetected: llm.manipulation_detected,
     reasons: llm.reasons,
-    summary: llm.summary,
+    // The model occasionally returns a degenerate summary; fall back to the decision and its first reason.
+    summary: String(llm.summary ?? "").trim().length >= 15 ? llm.summary
+      : `${approved ? "Approved" : "Rejected"}. ${llm.reasons?.[0] ?? ""}`.trim(),
     model: r?.model ?? null,
     usage: r?.usage ?? null,
   };

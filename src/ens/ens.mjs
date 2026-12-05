@@ -2,6 +2,7 @@
 import { ethers } from "ethers";
 import { readFileSync } from "node:fs";
 import { loadEnvFile } from "../lib/env.mjs";
+import { roleKeys } from "../lib/keys.mjs";
 
 export const SEPOLIA_RPC = process.env.SEPOLIA_RPC ?? "https://ethereum-sepolia-rpc.publicnode.com";
 export const ALL_ROLES = BigInt("0x" + "1".repeat(64));
@@ -19,11 +20,17 @@ export function provider() {
   return new ethers.JsonRpcProvider(SEPOLIA_RPC, "sepolia");
 }
 
+// Setup scripts only (needs agents.env with all keys). The running processes use roleWallet().
 export function wallets(p = provider()) {
   const s = loadEnvFile("sepolia.env");
   const a = loadEnvFile("agents.env");
   const w = (k) => new ethers.Wallet("0x" + k.replace(/^0x/, ""), p);
   return { deployer: w(s.DEPLOYER_KEY), trader: w(a.TRADER_KEY), risk: w(a.RISK_KEY), owner: w(a.OWNER_KEY) };
+}
+
+// One agent's own wallet (same secp256k1 key as its Hedera key), from that role's key file only.
+export function roleWallet(role, p = provider()) {
+  return new ethers.Wallet("0x" + roleKeys(role).evmKey.replace(/^0x/, ""), p);
 }
 
 export const contract = (name, runner, address) => new ethers.Contract(address ?? C[name].address, C[name].abi, runner);

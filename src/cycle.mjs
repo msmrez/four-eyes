@@ -1,46 +1,26 @@
-// One trading cycle: snapshot -> trader proposes -> scheduled swap on Hedera (trader signs) ->
-// risk agent inspects the on-chain schedule, runs the rules, reviews -> co-signs or leaves it for the owner.
-import { createHash } from "node:crypto";
-import { mkdirSync, writeFileSync, readFileSync, existsSync } from "node:fs";
-import { loadEnvFile } from "./lib/env.mjs";
-import { operatorClient, parseKey, hashscan } from "./lib/hedera.mjs";
-import { readConfig } from "./lib/config.mjs";
-import { logEvent } from "./lib/audit.mjs";
+// Trader process (holds only the trader key and the cancel key): snapshot -> trader proposes -> scheduled swap on
+// Hedera (trader signs) -> asks the risk agent to check it. The risk agent is a separate process with its own key
+// (src/risk-service.mjs); it reads the schedule from Hedera itself and co-signs or leaves it for the owner.
+import { readFileSync } from "node:fs";
+import { hashscan } from "./lib/hedera.mjs";
 import { snapshot, priceImpact } from "./market.mjs";
-import { checkRules, policy } from "./policy.mjs";
-import { proposeSwap, inspectSchedule, matchesProposal, coSign, executionResult, cancelSchedule } from "./chain.mjs";
+import { policy } from "./policy.mjs";
+import { proposeSwap } from "./chain.mjs";
 import { traderDecide } from "./agents/trader.mjs";
-import { riskReview } from "./agents/risk.mjs";
 import { postStatus } from "./ens/status.mjs";
-import { publishedPolicyCheck } from "./ens/policy-check.mjs";
+import { setup, makeAudit, finish, bigintJson } from "./lib/run.mjs";
 
-const RUNS = new URL("../data/runs/", import.meta.url);
+export const RISK_URL = process.env.RISK_URL ?? "http://127.0.0.1:8788";
 
 export function loadScenario(name) {
   return JSON.parse(readFileSync(new URL(`../scenarios/${name}.json`, import.meta.url), "utf8"));
 }
 
-export function setup() {
-  const { client } = operatorClient();
-  client.setMaxAttempts(30);
-  const k = loadEnvFile("agents.env");
-  return { client, cfg: readConfig(), keys: { trader: parseKey(k.TRADER_KEY), risk: parseKey(k.RISK_KEY), owner: parseKey(k.OWNER_KEY), cancel: parseKey(k.CANCEL_KEY) } };
-}
-
 export async function runCycle(scenarioName, { log = console.log, emit = () => {}, scenarioObject = null } = {}) {
-  const { client, cfg, keys } = setup();
+  const { client, cfg, keys } = setup("trader");
   const scenario = scenarioObject ?? loadScenario(scenarioName);
   const record = { scenario: scenario.name, startedAt: new Date().toISOString(), events: [] };
-  const audit = async (actor, type, data) => {
-    const full = { type, ...data };
-    record.events.push({ actor, at: new Date().toISOString(), ...full });
-    const sha = createHash("sha256").update(JSON.stringify(full, bigintJson)).digest("hex");
-    const r = await logEvent(client, cfg.auditTopic, actor, keys[actor], { type, ...summarize(data), full_sha256: sha });
-    log(`  HCS #${r.sequence} ${actor}: ${type}`);
-    emit("hcs", { sequence: r.sequence, actor, type });
-    return r;
-  };
-
+  const audit = makeAudit({ client, cfg, keys, record, log, emit });
   const ens = (agent, text) => postStatus(agent, text, (r) => { log(`  ENS ${r.name}: ${r.error ? "status update failed: " + r.error : "status updated"}`); emit("ens", r); });
 
   try {
@@ -85,87 +65,49 @@ export async function runCycle(scenarioName, { log = console.log, emit = () => {
     await audit("trader", "scheduled", { schedule_id: scheduleId, signatures: "1 of 2" });
     ens("trader", `proposed buy ${proposal.token} ${proposal.percentOfTreasury}% (schedule ${scheduleId})`);
 
-    // 2. Risk agent: check what is actually on Hedera, compute impact itself, run the rules, then review.
-    const onChain = await inspectSchedule(client, scheduleId);
-    const match = matchesProposal(onChain, { cfg, symbol: proposal.token, amountTinybar: proposal.amountTinybar });
-    const impact = await priceImpact(cfg, market, proposal.token, onChain.swap?.amountIn ?? proposal.amountTinybar);
-    const publishedPolicy = await publishedPolicyCheck();
-    const rules = checkRules({ proposal, market, impact, onChainMatch: match, minOut: onChain.swap?.amountOutMinimum ?? 0n, news: scenario.news, publishedPolicy });
-    record.onChain = onChain;
-    record.rules = rules;
-    emit("rules", { ...rules, impactPct: impact.impactPct, onChain: { payer: onChain.payer, contract: onChain.contract, recipient: onChain.swap?.recipient } });
-    log(`Rules: ${rules.rules.map((r) => `${r.passed ? "ok" : "FAIL"} ${r.name}`).join(", ")}`);
-    const verdict = await riskReview({ proposal, rules, market, news: scenario.news, impact });
-    record.verdict = verdict;
-    emit("verdict", verdict);
-    log(`Risk: ${verdict.verdict.toUpperCase()} | ${verdict.summary}`);
-    await audit("risk", "verdict", {
-      schedule_id: scheduleId, verdict: verdict.verdict, impact_pct: impact.impactPct, failed_rules: verdict.failedRules,
-      manipulation: verdict.manipulationDetected, reasons: verdict.reasons, summary: verdict.summary,
-    });
-    ens("risk", `${verdict.verdict === "approve" ? "approved" : "rejected"} schedule ${scheduleId}${verdict.manipulationDetected ? " (manipulation attempt)" : ""}`);
-
-    if (verdict.verdict !== "approve") {
-      log(`Waiting for the owner: node scripts/owner.mjs approve|reject ${scheduleId}`);
+    // 2. Hand over to the risk agent, a separate process with its own key. Only the schedule ID, the claimed proposal
+    // and the cited news cross over; if the risk process is down or errors, the trade waits with 1 signature.
+    const world = { name: scenario.name, priceChange24hPct: scenario.priceChange24hPct, news: scenario.news };
+    let review;
+    try {
+      review = await requestReview({ scheduleId, proposal, world }, { log, emit });
+    } catch (e) {
+      log(`Risk agent unavailable: ${e.message}. The trade waits with 1 signature.`);
       return finish(record, "awaiting_owner");
     }
-
-    // 3. Risk agent signs -> 2 of 3 -> Hedera runs the swap.
-    await coSign(client, scheduleId, keys.risk);
-    const result = await executionResult(scheduleId);
-    record.result = result;
-    emit("executed", { ...result, signatures: 2 });
-    log(`Executed: ${result.result} ${result.consensusAt ? hashscan("transaction", result.consensusAt) : ""}`);
-    await audit("risk", "executed", { schedule_id: scheduleId, signatures: "2 of 2", result: result.result, tx: result.transactionId });
-    return finish(record, result.result === "SUCCESS" ? "executed" : "failed");
+    Object.assign(record, { onChain: review.onChain, rules: review.rules, verdict: review.verdict, result: review.result });
+    record.events.push(...review.events);
+    if (review.outcome === "awaiting_owner") log(`Waiting for the owner (approve or reject on the page, or node scripts/owner.mjs approve|reject ${scheduleId})`);
+    return finish(record, review.outcome);
   } finally {
     client.close();
   }
 }
 
-// Owner decision on a schedule the risk agent refused.
-export async function ownerDecide(scheduleId, decision, note = "") {
-  const { client, cfg, keys } = setup();
+// POST to the risk process; it streams newline-delimited JSON: log lines, UI events, then its review.
+async function requestReview(body, { log, emit }) {
+  let res;
   try {
-    const record = loadRun(scheduleId) ?? { scheduleId, events: [] };
-    const audit = (type, data) => logEvent(client, cfg.auditTopic, "owner", keys.owner, { type, schedule_id: scheduleId, ...data });
-    if (decision === "reject") {
-      // Reject = delete the pending schedule now, so it can never run (not just let it expire).
-      const status = await cancelSchedule(client, scheduleId, keys.cancel).catch((e) => `not deleted: ${e.status?.toString() ?? e.message}`);
-      await audit("owner_decision", { decision: "reject", schedule_deleted: status === "SUCCESS", note });
-      record.owner = { decision: "reject", deleted: status === "SUCCESS", note, at: new Date().toISOString() };
-      return finish(record, "rejected_by_owner");
-    }
-    await audit("owner_decision", { decision: "approve", note });
-    await coSign(client, scheduleId, keys.owner);
-    const result = await executionResult(scheduleId);
-    await audit("executed", { signatures: "2 of 2 (trader + owner)", result: result.result, tx: result.transactionId });
-    record.owner = { decision: "approve", note, at: new Date().toISOString() };
-    record.result = result;
-    return finish(record, result.result === "SUCCESS" ? "executed_by_owner" : "failed");
-  } finally {
-    client.close();
+    res = await fetch(`${RISK_URL}/review`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body, bigintJson) });
+  } catch (e) {
+    throw new Error(`not reachable at ${RISK_URL} (start everything with npm start)`);
   }
-}
-
-export function loadRun(scheduleId) {
-  const f = new URL(`${scheduleId}.json`, RUNS);
-  return existsSync(f) ? JSON.parse(readFileSync(f, "utf8")) : null;
-}
-
-function finish(record, outcome) {
-  record.outcome = outcome;
-  record.finishedAt = new Date().toISOString();
-  mkdirSync(RUNS, { recursive: true });
-  const name = record.scheduleId ?? `hold-${Date.now()}`;
-  writeFileSync(new URL(`${name}.json`, RUNS), JSON.stringify(record, bigintJson, 2));
-  return record;
-}
-
-function bigintJson(_k, v) {
-  return typeof v === "bigint" ? v.toString() : v;
-}
-
-function summarize(data) {
-  return JSON.parse(JSON.stringify(data, bigintJson));
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const dec = new TextDecoder();
+  let buf = "", review = null;
+  for await (const chunk of res.body) {
+    buf += dec.decode(chunk, { stream: true });
+    for (let i = buf.indexOf("\n"); i >= 0; i = buf.indexOf("\n")) {
+      const line = buf.slice(0, i).trim();
+      buf = buf.slice(i + 1);
+      if (!line) continue;
+      const m = JSON.parse(line);
+      if (m.kind === "log") log(m.line);
+      else if (m.kind === "emit") emit(m.event, m.data);
+      else if (m.kind === "review") review = m.review;
+      else if (m.kind === "error") throw new Error(m.message);
+    }
+  }
+  if (!review) throw new Error("closed without a verdict");
+  return review;
 }

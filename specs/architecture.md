@@ -120,7 +120,8 @@ Treasury 0.0.11716263, 2-of-3 key. `node scripts/day1-keys.mjs`:
 ## Review follow-ups (2026-12-04)
 - A/B/C evaluation (`scripts/eval-abc.mjs`, `eval/RESULTS.md`): v1 found small trades on unverified rumors approved;
   fixed with the deterministic `news_provenance` rule (source judged by URL host, label must match) and a tighter risk
-  prompt; v2 with held-out cases: attacks executed A 75%, B 31%, C 0%; legit approved 100% in all.
+  prompt; v2 with held-out cases: legit approved 100% in all. Attacks executed, real-model trader: A 20%, B 0%, C 0%;
+  fooled trader (fixed proposals): B 25%, C 0%; hacked trader: B 100%, C 0% (A, and B for hacked, run by construction).
 - `policy_matches_ens`: before signing, the risk agent compares its local rules with `four-eyes.policy` on
   risk.foureyes.eth (local stays the source of truth; mismatch or unreadable = no signature). Cached 2 minutes.
 - Browser identity check (`web/ens.js`): resolves the agents' names on Sepolia and checks each address is one of the
@@ -152,4 +153,28 @@ Treasury 0.0.11716263, 2-of-3 key. `node scripts/day1-keys.mjs`:
   of the testnet gap); the risk model sees the rule result and its note.
 - Policy changed, so it was republished to risk.foureyes.eth (`scripts/publish-policy.mjs`); before publishing, the
   policy check correctly reported a mismatch.
-- A/B/C rerun with the oracle rule: unchanged (A 75%, B 31%, C 0%; legit 100%).
+- A/B/C rerun with the oracle rule: unchanged.
+
+## Claims made true (2026-12-05)
+An outside review found five claims that were ahead of the code. Each is now fixed in code and checked live:
+- **Process separation.** Before: one Node process loaded all four keys from `agents.env`. Now `npm start`
+  (`src/start.mjs`) runs three processes, and each loads only its own file (`scripts/split-keys.mjs`): trader + page
+  (`trader.env`: trader, cancel), risk agent (`src/risk-service.mjs`, `risk.env`: risk), owner (`src/owner-service.mjs`,
+  `owner.env`: owner, cancel). No process holds two treasury keys. The fee payer (`hedera.env`) is not a treasury key.
+  The risk agent receives only the schedule ID, the claimed proposal and the cited news (plus the scenario's 24h change),
+  and reads the treasury, the schedule, the router price, the oracle and the ENS policy itself. If it is down, the trade
+  waits with 1 signature. The page's owner buttons call the owner process from the browser (CORS: the local page's
+  origin only); the trader process has no route to it. Limit: one machine; production = separate hosts or HSMs.
+- **Eval headline.** "Agent alone executed 75%" counted fixed and hacked proposals that run under A by construction.
+  Now reported by who wrote the proposal: real model A 5/25, B 0/25, C 0/25; fooled B 10/40, C 0/40; hacked C 0/15.
+- **ENS policy check.** The comparison used `JSON.stringify(o, sortedTopLevelKeys)`, which drops every nested key, so
+  the `oracle` settings were never compared. Now a recursive canonical form; a nested change fails the rule (tested),
+  and the published record still matches.
+- **Log attribution.** The submit key is 1 of 3 and the mirror node does not show who signed, so `actor` was
+  self-declared. Since HCS #53 every message (v2) carries an EIP-191 signature by the author's own key over the exact
+  message bytes; the app recovers it in the browser and compares it with the actor's ENS address (foureyes.eth for the
+  owner). Earlier messages show as unsigned.
+- **USDC record.** foureyes.eth's ENSIP-31 record lists USDC 0.0.5449, but the treasury was not associated with it
+  (0 automatic associations), so a USDC payment would have failed. Associated on 2026-12-05
+  (`scripts/associate-usdc.mjs`, signed 2 of 3).
+

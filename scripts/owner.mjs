@@ -1,5 +1,5 @@
 // Usage: node scripts/owner.mjs approve|reject <scheduleId> [note]
-import { ownerDecide } from "../src/cycle.mjs";
+import { ownerDecide } from "../src/owner.mjs";
 
 const [decision, scheduleId, ...note] = process.argv.slice(2);
 if (!["approve", "reject"].includes(decision) || !scheduleId) {

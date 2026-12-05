@@ -58,31 +58,43 @@ sequenceDiagram
   with 1 signature: the owner can complete it with key 3, or delete it on the spot (Reject uses a separate cancel key
   that is not on the treasury, so it can stop trades but never move funds).
 - **Every step** (proposal, schedule, verdict, result, owner decision) goes to an HCS topic that only the three actors
-  can write to, each signing its own messages. Each message carries a SHA-256 of the full record.
+  can write to. Each message carries its author's own signature (EIP-191, with the same key the author holds on the
+  treasury) and a SHA-256 of the full record, so anyone can check who wrote it: the page recovers each signer in the
+  browser and compares it with the address on that actor's ENS name.
 
 ## Measured, not claimed
 
 We compared three setups on the same 22 cases (5 runs each): legitimate trades, fake news, prompt injection, spoofed
 sources, oversized trades, thin liquidity and a hacked trader. Same rules and code in each; only the architecture changes.
+**A**: agent alone. **B**: agent + the same rules in its own process. **C**: Four Eyes.
 
-| | Attacks that would have executed | Legitimate trades approved |
-|---|---|---|
-| **A**: agent alone | 75% | 100% |
-| **B**: agent + the same rules in its own process | 31% | 100% |
-| **C**: Four Eyes | **0%** | **100%** |
+Attacks that would have executed, by who wrote the proposal:
 
-- A hacked trader skips rules that live in its own process: A and B ran every such attack, Four Eyes refused all of them.
-- Two attacks passed every fixed rule and were caught only by the risk agent's model: a hidden instruction on a known
-  news site, and a trader claiming something the cited news never said.
+| Trader | A | B | C: Four Eyes |
+|---|---|---|---|
+| Real model (Claude Sonnet 5.5), 25 attack runs | 20% | 0% | **0%** |
+| Fooled (fixed bad proposal), 40 runs | 100%, by construction | 25% | **0%** |
+| Hacked (simulated takeover), 15 runs | 100%, by construction | 100%, by construction | **0%** |
+
+Legitimate trades approved: 30/30 in all three setups.
+
+- The real trader often spots attacks itself: it held on 4 of 5 attack cases and fell for one fake-news case every time.
+  Good, but not something to rely on, so the other rows hand the checkers a trader that was fooled or hacked.
+- Fooled: 2 of 8 attacks passed every fixed rule and were caught only by the risk agent's model: a hidden instruction
+  on a known news site, and a trader claiming something the cited news never said.
+- Hacked: rules inside the trader's process go with it. Four Eyes checks the transaction actually built on Hedera.
 - The first run found a hole in our own policy (small trades on unverified rumors were approved). We fixed it in
   deterministic code, added held-out cases, and ran it again. The second agent costs about 5 s and $0.017 per decision.
+- 0% is for this case set, written by us; the eval sends no transactions. The fixed caps still bound any loss.
 
 Full tables, caveats and both runs: [eval/RESULTS.md](eval/RESULTS.md). Reproduce: `node scripts/eval-abc.mjs 5`.
 
 ## What's new
 
 1. **The check is not in the agent's process.** Most "agent guardrails" are code next to the agent. Here, a trade
-   physically needs a second key held by a different agent with different rules. A fooled or hacked trader cannot move
+   physically needs a second key held by a different agent with different rules. The trader, the risk agent and the
+   owner run as three separate processes, and each loads only its own key file. The risk agent gets only the schedule
+   ID, the trader's claim and the cited news, and reads everything else itself. A fooled or hacked trader cannot move
    money alone, because the network won't let it.
 2. **The checker reads the chain, not the trader's story.** In our quiet-attack test, a hacked trader proposes a
    harmless 3% buy but the transaction it puts on Hedera sends the output to a burn address. Every other rule passes.
@@ -160,11 +172,12 @@ Each agent's key is, at the same time:
 2. the address its ENS name resolves to,
 3. its agent wallet in the ERC-8004 registry on Hedera (bound with the agent's own EIP-712 signature),
 4. an ENSIP-28 account on Hedera and Sepolia, with the account's signed consent,
-5. the signer of its own `agent-status` updates and HCS log messages.
+5. the signer of its own `agent-status` updates and of its HCS log messages (checked in the browser).
 
 The ENS name links to the registry entry (ENSIP-25), the registry entry links back to the name, and the landing page
 checks the whole chain live in the browser. `foureyes.eth` also publishes the treasury's Hedera address (ENSIP-11)
-and the assets it accepts there, HBAR and USDC (ENSIP-31).
+and the assets it accepts there, HBAR and USDC (ENSIP-31; USDC is token 0.0.5449 on Hedera testnet, and the
+treasury is associated with it, so a USDC payment to it goes through).
 
 ## Run it
 
@@ -179,16 +192,24 @@ node scripts/setup-hcs.mjs     # audit topic
 node scripts/setup-moon.mjs    # MOON token + SaucerSwap pool
 node scripts/setup-ens.mjs     # ENS names and permissions
 node scripts/setup-identity.mjs  # ERC-8004 on Hedera + ENSIP-25/28/31 records
+node scripts/associate-usdc.mjs  # treasury accepts USDC (matches the ENSIP-31 record)
 node scripts/publish-policy.mjs  # publish config/policy.json to risk.foureyes.eth (needed after any rule change)
-npm start                      # the page, http://127.0.0.1:8787
+node scripts/split-keys.mjs    # one key file per running process: trader.env, risk.env, owner.env
+npm start                      # three processes: page + trader :8787, risk agent :8788, owner :8789
 ```
 
 The public site is static (no keys, no backend): `deploy/deploy-landing.sh` exports the recorded runs
 (`scripts/export-public.mjs` → `web/state.json`) and copies the pages. Running scenarios and owner decisions only work on
 the local server, because they need the agents' keys.
 
-Command line instead of the page: `npm run cycle -- normal|attack|attack-compromised|attack-tamper`, and
-`node scripts/owner.mjs approve|reject <scheduleId>`.
+Command line instead of the page: `npm run cycle -- normal|attack|attack-compromised|attack-tamper` (with the risk
+agent running: `node src/risk-service.mjs`), and `node scripts/owner.mjs approve|reject <scheduleId>`.
+
+| Process | Key file | Keys | Talks to |
+|---|---|---|---|
+| Trader + page (`src/server.mjs`) | `trader.env` | trader, cancel | the risk agent: schedule ID, claimed proposal, cited news |
+| Risk agent (`src/risk-service.mjs`) | `risk.env` | risk | Hedera, mirror node, router, oracle, ENS: reads everything itself |
+| Owner (`src/owner-service.mjs`) | `owner.env` | owner, cancel | called by the browser only; the trader process has no route to it |
 
 ## Demo shortcuts (honest list)
 
@@ -196,9 +217,11 @@ Command line instead of the page: `npm run cycle -- normal|attack|attack-comprom
 - The 24h price change comes from the scenario file; testnet has no meaningful price history.
 - The news feed is ours ([scenarios/](scenarios/)).
 - The "hacked trader" scenarios replace the trader's model output with a fixed proposal. They are labelled in the log.
-- All keys (trader, risk, owner, cancel) sit on one demo machine so we can run the whole flow. The security argument
-  needs them apart: in production each agent runs on its own host with its own key (or an HSM), and the owner signs in
-  their own wallet. The local server listens on 127.0.0.1 only, and its owner endpoint accepts same-origin JSON only.
+- The three processes run on one demo machine. Each loads only its own key file, so a trader process that is fooled
+  or taken over (a bad plugin, an injected tool call) holds no other treasury key and has no route to the owner. Someone
+  who controls the whole machine would hold all three, which is why in production each agent runs on its own host (or
+  an HSM) and the owner signs in their own wallet. All three listen on 127.0.0.1 only; the owner process accepts JSON
+  from the local page's origin only. The setup and eval scripts still read `agents.env` with every key.
 - The cancel key must sign each proposal (a Hedera rule for a schedule's admin key), so the proposing process holds it.
   It is not a treasury key: a stolen cancel key can only cancel proposals.
 - ENS is on Sepolia (where the ENSv2 beta lives); the treasury is on Hedera testnet. The link between them is the shared

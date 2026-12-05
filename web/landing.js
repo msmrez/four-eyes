@@ -166,8 +166,12 @@ loadIds();
 async function loadBars() {
   try {
     const s = (await (await fetch("eval-summary.json", { cache: "no-cache" })).json()).v2;
+    const g = s.attackGroups.fooledOrHacked;
+    $("fh-n").textContent = g.C.n;
+    const ra = s.attackGroups.real.A;
+    $("real-a").textContent = `${ra.k} of its ${ra.n}`;
     for (const k of ["A", "B", "C"]) {
-      const { k: hit, n } = s.attackSuccess[k];
+      const { k: hit, n } = g[k];
       const p = n ? Math.round((100 * hit) / n) : 0;
       document.querySelector(`[data-v="${k}"]`).textContent = `${p}%`;
       setTimeout(() => (document.querySelector(`[data-k="${k}"]`).style.width = `${p}%`), 300);

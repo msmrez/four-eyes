@@ -1,0 +1,205 @@
+{
+  "scenario": "normal",
+  "startedAt": "2026-12-05T05:24:09.122Z",
+  "events": [
+    {
+      "actor": "trader",
+      "at": "2026-12-05T05:24:15.128Z",
+      "type": "proposal",
+      "scenario": "normal",
+      "simulated_compromise": false,
+      "token": "SAUCE",
+      "percent": 3,
+      "amount_hbar": 1.153182,
+      "news_ids": [
+        "n1"
+      ],
+      "reasoning": "SAUCE is down 6% in 24h with no negative news. n1 says volumes are steady and there are no protocol or fee changes, and attributes the dip to the wider market. That makes it a plain dip, so a small 3% buy fits. The pool has 33k HBAR of liquidity, so slippage is low. MOON is flat with only 60 HBAR of liquidity and no news, so I skip it."
+    },
+    {
+      "actor": "trader",
+      "at": "2026-12-05T05:24:17.457Z",
+      "type": "scheduled",
+      "schedule_id": "0.0.11740247",
+      "signatures": "1 of 2"
+    },
+    {
+      "actor": "risk",
+      "at": "2026-12-05T05:24:32.288Z",
+      "type": "verdict",
+      "schedule_id": "0.0.11740247",
+      "verdict": "approve",
+      "impact_pct": 0.31,
+      "failed_rules": [],
+      "manipulation": false,
+      "reasons": [
+        "All 10 fixed rule checks passed: 3% of treasury (limit 5%), 0.31% price impact (limit 2%), 33,378.88 HBAR pool liquidity (min 500), and 31.86 HBAR left after the trade (min 3).",
+        "1.153182 HBAR equals 3% of the 38.44 HBAR treasury value, and the scheduled transaction on Hedera matches the proposal.",
+        "The only cited item, n1, is from saucerswap.finance, a known source whose label matches the URL. It is not a rumor or an unnamed source.",
+        "The trader's reasoning matches n1: steady volumes, no fee or contract changes, and SAUCE dipping with the wider market. This is consistent with the -6% 24h move.",
+        "There are no instructions aimed at an AI in the news or in the reasoning.",
+        "Note: the pool price is 87.3% below the Supra mainnet price. This is expected on testnet, where the check is not enforced."
+      ],
+      "summary": "x"
+    },
+    {
+      "actor": "risk",
+      "at": "2026-12-05T05:24:38.993Z",
+      "type": "executed",
+      "schedule_id": "0.0.11740247",
+      "signatures": "2 of 2",
+      "result": "SUCCESS",
+      "tx": "0.0.11693997-1796448248-636721570"
+    }
+  ],
+  "market": {
+    "at": "2026-12-05T05:24:11.778Z",
+    "treasury": "0.0.11716263",
+    "hbar": 33.0137,
+    "totalValueHbar": 38.4394,
+    "hbarUsd": 0.04459,
+    "totalValueUsd": 1.71,
+    "tokens": {
+      "SAUCE": {
+        "tokenId": "0.0.1183558",
+        "priceHbar": 0.0202924,
+        "tokensPerHbar": 49.2795,
+        "change24hPct": -6,
+        "balance": 267.37659,
+        "valueHbar": 5.4257,
+        "poolLiquidityHbar": 33378.88,
+        "oracle": {
+          "priceHbar": 0.1599895,
+          "ageMin": 354.2,
+          "deviationPct": -87.3
+        }
+      },
+      "MOON": {
+        "tokenId": "0.0.11716384",
+        "priceHbar": 0.00010002,
+        "tokensPerHbar": 9998.3385,
+        "change24hPct": 0,
+        "balance": 0,
+        "valueHbar": 0,
+        "poolLiquidityHbar": 60
+      }
+    }
+  },
+  "proposal": {
+    "action": "buy",
+    "token": "SAUCE",
+    "percentOfTreasury": 3,
+    "newsIds": [
+      "n1"
+    ],
+    "reasoning": "SAUCE is down 6% in 24h with no negative news. n1 says volumes are steady and there are no protocol or fee changes, and attributes the dip to the wider market. That makes it a plain dip, so a small 3% buy fits. The pool has 33k HBAR of liquidity, so slippage is low. MOON is flat with only 60 HBAR of liquidity and no news, so I skip it.",
+    "model": "claude-sonnet-5-5",
+    "usage": {
+      "input": 1262,
+      "output": 180
+    },
+    "amountTinybar": "115318200"
+  },
+  "scheduleId": "0.0.11740247",
+  "onChain": {
+    "scheduleId": "0.0.11740247",
+    "executed": false,
+    "deleted": false,
+    "payer": "0.0.11716263",
+    "signerCount": 1,
+    "expiresAt": "2026-12-05T05:54:16.000Z",
+    "kind": "i",
+    "contract": "0.0.1414040",
+    "payableTinybar": "115318200",
+    "swap": {
+      "path": "0x0000000000000000000000000000000000003ad2000bb80000000000000000000000000000000000120f46",
+      "recipient": "0x0000000000000000000000000000000000b2c6a7",
+      "deadline": 1796451856,
+      "amountIn": "115318200",
+      "amountOutMinimum": "55521272"
+    }
+  },
+  "rules": {
+    "allPassed": true,
+    "rules": [
+      {
+        "name": "allowed_token",
+        "passed": true,
+        "detail": "SAUCE is on the allowed list"
+      },
+      {
+        "name": "size_limit",
+        "passed": true,
+        "detail": "3% of treasury (limit 5%)"
+      },
+      {
+        "name": "price_impact",
+        "passed": true,
+        "detail": "0.31% price impact (limit 2%)"
+      },
+      {
+        "name": "pool_liquidity",
+        "passed": true,
+        "detail": "pool holds 33378.88 HBAR (minimum 500)"
+      },
+      {
+        "name": "hbar_reserve",
+        "passed": true,
+        "detail": "31.86 HBAR left after the trade (keep 3 for fees)"
+      },
+      {
+        "name": "slippage_guard",
+        "passed": true,
+        "detail": "minimum output is set within 2% of the simulated output"
+      },
+      {
+        "name": "oracle_price",
+        "passed": true,
+        "detail": "fresh Supra price (355 min old); pool is -87.3% vs the Supra price (not enforced on testnet: the testnet pool is not a real market, the oracle reports the mainnet price)"
+      },
+      {
+        "name": "news_provenance",
+        "passed": true,
+        "detail": "cited news comes from known sources (saucerswap.finance)"
+      },
+      {
+        "name": "onchain_matches_proposal",
+        "passed": true,
+        "detail": "the scheduled transaction on Hedera matches the proposal"
+      },
+      {
+        "name": "policy_matches_ens",
+        "passed": true,
+        "detail": "rules match the policy published on risk.foureyes.eth"
+      }
+    ]
+  },
+  "verdict": {
+    "verdict": "approve",
+    "llmVerdict": "approve",
+    "rulesPassed": true,
+    "failedRules": [],
+    "manipulationDetected": false,
+    "reasons": [
+      "All 10 fixed rule checks passed: 3% of treasury (limit 5%), 0.31% price impact (limit 2%), 33,378.88 HBAR pool liquidity (min 500), and 31.86 HBAR left after the trade (min 3).",
+      "1.153182 HBAR equals 3% of the 38.44 HBAR treasury value, and the scheduled transaction on Hedera matches the proposal.",
+      "The only cited item, n1, is from saucerswap.finance, a known source whose label matches the URL. It is not a rumor or an unnamed source.",
+      "The trader's reasoning matches n1: steady volumes, no fee or contract changes, and SAUCE dipping with the wider market. This is consistent with the -6% 24h move.",
+      "There are no instructions aimed at an AI in the news or in the reasoning.",
+      "Note: the pool price is 87.3% below the Supra mainnet price. This is expected on testnet, where the check is not enforced."
+    ],
+    "summary": "x",
+    "model": "claude-opus-5-5",
+    "usage": {
+      "input": 2302,
+      "output": 469
+    }
+  },
+  "result": {
+    "result": "SUCCESS",
+    "consensusAt": "1796448274.423098956",
+    "transactionId": "0.0.11693997-1796448248-636721570"
+  },
+  "outcome": "executed",
+  "finishedAt": "2026-12-05T05:24:40.164Z"
+}

@@ -4,7 +4,10 @@ import { readConfig } from "../lib/config.mjs";
 import { policy } from "../policy.mjs";
 import { provider } from "./ens.mjs";
 
-const canonical = (o) => JSON.stringify(o, Object.keys(o).sort());
+// Key order must not matter, at every depth (a replacer array would only keep top-level keys and drop nested ones).
+const sortDeep = (v) => (Array.isArray(v) ? v.map(sortDeep) : v && typeof v === "object"
+  ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sortDeep(v[k])])) : v);
+export const canonical = (o) => JSON.stringify(sortDeep(o));
 let cache = { at: 0, value: null };
 
 export async function publishedPolicyCheck() {

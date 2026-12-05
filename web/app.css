@@ -136,6 +136,9 @@ details summary:hover { color: var(--soft); }
 .actor.owner { background: rgba(255,255,255,.1); color: var(--ink); }
 .log .txt b { font-weight: 600; }
 .log .txt small { display: block; color: var(--dim); overflow-wrap: anywhere; }
+.log .sig { display: inline-block; margin-top: 4px; font-family: var(--mono); font-size: 11.5px; color: var(--dim); }
+.log .sig.ok { color: var(--go); }
+.log .sig.bad { color: var(--no); }
 .log li.fresh { animation: fresh 2.4s ease-out; }
 @keyframes fresh { from { background: var(--wait-bg); } to { background: transparent; } }
 

@@ -68,8 +68,8 @@ async function load() {
   renderScenarios();
   render();
   if (!S.ensLive && window.FourEyesENS && S.cfg.ens) {
-    window.FourEyesENS.lookup([S.cfg.ens.trader?.name, S.cfg.ens.risk?.name].filter(Boolean), S.cfg.treasury)
-      .then((r) => { S.ensLive = r; renderKeys(); }).catch(() => {});
+    window.FourEyesENS.lookup([S.cfg.ens.trader?.name, S.cfg.ens.risk?.name, S.cfg.ens.name].filter(Boolean), S.cfg.treasury)
+      .then((r) => { S.ensLive = r; renderKeys(); pollLog(); }).catch(() => {});
   }
 }
 
@@ -274,8 +274,12 @@ function renderOwner() {
 
 async function ownerDecide(scheduleId, decision, box) {
   box.querySelectorAll("button").forEach((b) => (b.disabled = true));
-  const r = await fetch("/api/owner", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ scheduleId, decision, note: "from the Four Eyes page" }) });
-  const rec = await r.json();
+  // The owner is a separate process with its own key; the browser calls it directly (never through the trader).
+  let r, rec;
+  try {
+    r = await fetch(`${S.ownerUrl}/decide`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ scheduleId, decision, note: "from the Four Eyes page" }) });
+    rec = await r.json();
+  } catch (e) { r = { ok: false }; rec = { error: `owner process not reachable at ${S.ownerUrl}` }; }
   if (!r.ok) { alert(rec.error ?? "Failed"); }
   else { view.outcome = rec.outcome; view.owner = rec.owner; view.executed = rec.result ?? view.executed; }
   await load();
@@ -344,7 +348,23 @@ const utf8 = (b64) => new TextDecoder().decode(Uint8Array.from(atob(b64), (c) =>
 async function readLog() {
   if (!PUBLIC) return getJSON("/api/log");
   const j = await getJSON(`${MIRROR}/topics/${S?.cfg?.auditTopic ?? "0.0.11716360"}/messages?limit=100&order=desc`);
-  return (j.messages ?? []).map((m) => { try { return { sequence: m.sequence_number, body: JSON.parse(utf8(m.message)) }; } catch { return { sequence: m.sequence_number, body: null }; } });
+  return (j.messages ?? []).map((m) => { const raw = utf8(m.message); try { return { sequence: m.sequence_number, body: JSON.parse(raw), raw }; } catch { return { sequence: m.sequence_number, body: null }; } });
+}
+
+// Who wrote each message: recover the signer from the message's own signature (in this browser) and compare it with
+// the address on the actor's ENS name, which is also a key on the treasury (checked in the Keys panel).
+const SIGNED = /^([\s\S]*),"sig":"(0x[0-9a-fA-F]{130})"\}$/;
+function sigBadge(m) {
+  const x = m.raw && SIGNED.exec(m.raw);
+  if (!x) return `<span class="sig none" title="Logged before each message carried its author's signature">unsigned</span>`;
+  let signer;
+  try { signer = window.ethers.verifyMessage(`${x[1]}}`, x[2]).toLowerCase(); } catch { return `<span class="sig bad">bad signature</span>`; }
+  const name = { trader: S?.cfg?.ens?.trader?.name, risk: S?.cfg?.ens?.risk?.name, owner: S?.cfg?.ens?.name }[m.body.actor];
+  const expected = S?.ensLive?.[name]?.address?.toLowerCase();
+  if (!expected) return `<span class="sig" title="Signed by ${esc(signer)}">signed</span>`;
+  return signer === expected
+    ? `<span class="sig ok" title="The signature recovers to ${esc(signer)}, the address on ${esc(name)}">signed ✓ ${esc(name)}</span>`
+    : `<span class="sig bad" title="Signed by ${esc(signer)}, not by ${esc(name)} (${esc(expected)})">not signed by ${esc(name)}</span>`;
 }
 
 async function pollLog() {
@@ -353,7 +373,7 @@ async function pollLog() {
     const top = msgs[0]?.sequence ?? 0;
     $("logrows").innerHTML = msgs.map((m) => `<li class="${lastSeq && m.sequence > lastSeq ? "fresh" : ""}">
       <span class="seq">#${m.sequence}</span><span class="actor ${esc(m.body.actor)}">${esc(m.body.actor)}</span>
-      <span class="txt">${logText(m.body)}</span></li>`).join("");
+      <span class="txt">${logText(m.body)}${sigBadge(m)}</span></li>`).join("");
     lastSeq = Math.max(lastSeq, top);
   } catch {}
 }

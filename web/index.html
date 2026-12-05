@@ -42,7 +42,7 @@
     <dl class="stats">
       <div><dt>2 of 3</dt><dd>keys to move funds</dd></div>
       <div><dt>10</dt><dd>fixed checks before any AI judgment</dd></div>
-      <div><dt id="stat-attacks">0/80</dt><dd>attacks executed in our A/B/C test</dd></div>
+      <div><dt id="stat-attacks">0/80</dt><dd>attacks that got through Four Eyes in our test</dd></div>
     </dl>
   </div>
 
@@ -127,14 +127,16 @@
   <p class="sub reveal">We ran 22 cases, five times each: legitimate trades, fake news, prompt injection, spoofed sources, oversized
     trades, thin liquidity and a hacked trader. Same rules and code in every setup. Only the architecture changes.</p>
   <div class="bars card reveal" id="bars">
-    <div class="bar-row"><div class="bar-label"><b>A</b> Agent alone</div><div class="bar-track"><i class="a" data-k="A"></i></div><span data-v="A">…</span></div>
+    <p class="bar-caption" style="margin-top:0">When the trader is fooled or hacked (<b id="fh-n">…</b> attack runs), how many would have executed:</p>
+    <div class="bar-row"><div class="bar-label"><b>A</b> Agent alone (nothing checks it)</div><div class="bar-track"><i class="a" data-k="A"></i></div><span data-v="A">…</span></div>
     <div class="bar-row"><div class="bar-label"><b>B</b> Agent + rules in its own process</div><div class="bar-track"><i class="b" data-k="B"></i></div><span data-v="B">…</span></div>
     <div class="bar-row"><div class="bar-label"><b>C</b> Four Eyes</div><div class="bar-track"><i class="c" data-k="C"></i></div><span data-v="C">…</span></div>
-    <p class="bar-caption">Attacks that would have executed. Legitimate trades approved: <b id="legit">…</b>. The second agent adds about
-      <b id="lat">…</b> and <b id="cost">…</b> per decision.</p>
+    <p class="bar-caption">Under A a fooled or hacked proposal runs by construction. On its own, the real trader executed
+      <b id="real-a">…</b> attack runs (all from one fake-news case); Four Eyes stopped those too. Legitimate trades approved: <b id="legit">…</b>.
+      The second agent adds about <b id="lat">…</b> and <b id="cost">…</b> per decision.</p>
   </div>
   <div class="grid3">
-    <article class="card feat reveal"><h3>A hacked trader</h3><p>Rules inside the agent go with it: A and B ran every attack. Four Eyes checks the
+    <article class="card feat reveal"><h3>A hacked trader</h3><p>Rules inside the agent go with it: A and B ran every such attack. Four Eyes checks the
       transaction actually built, size, recipient and amount, and refused all of them.</p></article>
     <article class="card feat reveal"><h3>What only the model caught</h3><p>A hidden instruction on a known news site, and a trader claiming a listing
       the cited news never mentioned. Every fixed rule passed both.</p></article>
@@ -164,7 +166,7 @@
   <div class="livecard card reveal">
     <div class="live-head">
       <div><span class="pill"><span class="live"></span>Live</span><h3>The public log</h3>
-        <p>Read straight from Hedera's mirror node. Only the three key holders can write here, each signing its own messages.</p></div>
+        <p>Read straight from Hedera's mirror node. Only the three key holders can write here, and each message carries its author's signature: <a href="/app">the app</a> checks it against the agent's ENS name.</p></div>
       <div class="treasury"><small>Treasury value</small><b id="l-bal">…</b><a class="mono" href="https://hashscan.io/testnet/topic/0.0.11716360" target="_blank" rel="noopener">topic 0.0.11716360 ↗</a></div>
     </div>
     <ol class="feed" id="feed"><li class="muted">Loading the log…</li></ol>
