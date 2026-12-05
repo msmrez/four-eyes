@@ -116,3 +116,14 @@ test("owner: reject deletes the schedule and logs whether that worked", async ()
   await ownerDecide("0.0.4242", "reject", "", { io: late.io, cfg });
   assert.equal(logged(late)[0].schedule_deleted, false);
 });
+
+// v2 lines (HCS #53-#66) were signed over their exact JSON text, with `sig` appended as the last field.
+test("logSigner accepts the v2 line format (signed over the exact JSON text)", async () => {
+  const { ethers } = await import("ethers");
+  const { logSigner } = await import("../src/lib/audit.mjs");
+  const w = ethers.Wallet.createRandom();
+  const base = JSON.stringify({ v: 2, topic: "0.0.1", actor: "risk", at: "2026-12-05T00:00:00Z", type: "verdict", reasons: ["é ✓"] });
+  const line = JSON.parse(`${base.slice(0, -1)},"sig":"${w.signMessageSync(base)}"}`);
+  assert.equal(logSigner(line), w.address);
+  assert.notEqual(logSigner({ ...line, type: "verdicts" }), w.address);
+});
