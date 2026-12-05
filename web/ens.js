@@ -82,7 +82,7 @@ window.FourEyesENS = (() => {
   async function logSignature(body, treasury) {
     if (!body || typeof body.sig !== "string") return null;
     let address;
-    try { const { sig, ...rest } = body; address = window.ethers.verifyMessage(canonical(rest), sig).toLowerCase(); } catch { return { ok: false, reason: "the signature is malformed" }; }
+    try { const { sig, ...rest } = body; address = window.ethers.verifyMessage(rest.v === 2 ? JSON.stringify(rest) : canonical(rest), sig).toLowerCase(); } catch { return { ok: false, reason: "the signature is malformed" }; }
     if (!treasuryKeys || !treasuryKeys.length) treasuryKeys = await treasuryKeyAddresses(treasury).catch(() => []);
     if (!treasuryKeys.length) return { ok: null, address, reason: "the treasury keys could not be read right now" };
     const keyIndex = treasuryKeys.indexOf(address);

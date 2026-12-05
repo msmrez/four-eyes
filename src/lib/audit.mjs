@@ -21,10 +21,13 @@ export function signedLogMessage(actor, actorKey, event, at = new Date().toISOSt
 }
 
 // The address that signed a log line (a parsed message), or null if it is unsigned or the signature is malformed.
+// v2 lines (HCS #53-#66, written on 2026-12-05 by an earlier build) were signed over their exact JSON text instead of
+// the canonical form: the same text is the parsed line re-serialized without `sig` (key order survives parsing).
+export const signedText = (body) => (body?.v === 2 ? JSON.stringify(body) : canonical(body));
 export function logSigner(message) {
   const { sig, ...body } = message ?? {};
   if (typeof sig !== "string") return null;
-  try { return ethers.verifyMessage(canonical(body), sig); } catch { return null; }
+  try { return ethers.verifyMessage(signedText(body), sig); } catch { return null; }
 }
 
 // event: { type: "proposal" | "verdict" | "signature" | "result" | "owner_decision" | ..., ...fields }
